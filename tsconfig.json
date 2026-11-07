@@ -1,22 +1,24 @@
 {
-  "extends": "@sindresorhus/tsconfig",
   "compilerOptions": {
-    "outDir": "dist-js",
-    "target": "es2019",
-    "module": "commonjs",
-    "esModuleInterop": true,
+    "target": "es2024",
+    "lib": ["es2024", "esnext.disposable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
     "allowJs": true,
-    "sourceMap": true,
-    "inlineSources": true,
-    "lib": [
-      "esnext"
-    ]
+    "resolveJsonModule": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "jsx": "react-jsx",
+    "types": ["node"]
   },
-  "include": [
-    "node_modules/type-fest/index.d.ts",
-    "main/**/*"
-  ],
-  "exclude": [
-    "node_modules"
-  ]
+  "include": ["main/**/*", "test/**/*", "renderer/vite.config.ts", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist-js", "dist", "native"]
 }

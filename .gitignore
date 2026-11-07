@@ -1,6 +1,10 @@
 node_modules
 /renderer/out
-/renderer/.next
 /app/dist
 /dist
 /dist-js
+/native/.build
+/native/bin
+*.tsbuildinfo
+/vendor/bin
+/vendor/.build
