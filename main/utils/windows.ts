@@ -1,112 +1,117 @@
-import {Menu, MenuItem, nativeImage} from 'electron';
+import process from 'node:process';
+
+import {Menu, nativeImage} from 'electron';
 import Store from 'electron-store';
+
 import {windowManager} from '../windows/manager';
+import {runJson} from './helper';
 
-const {getWindows, activateWindow} = require('mac-windows');
-const {getAppIconListByPid} = require('node-mac-app-icon');
-
-export interface MacWindow {
+// Another application's window, as reported by `kap-helper windows`.
+// Bounds are global points with a top-left origin, like Electron's `screen` module uses.
+export type MacWindow = {
+  windowId: number;
   pid: number;
   ownerName: string;
-  name: string;
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-  number: number;
-}
+  bundleId?: string;
+  title: string;
+  bounds: {x: number; y: number; width: number; height: number};
+  // Base64 PNG of the owning application's icon
+  icon?: string;
+};
 
-const APP_BLACKLIST = [
-  'Kap',
-  'Kap Beta'
-];
+const APP_BLACKLIST = new Set(['Kap', 'Kap Beta']);
+
+type AppUsage = {
+  count: number;
+  lastUsed: number;
+};
 
 const store = new Store<{
-  appUsageHistory: Record<number, {
-    count: number;
-    lastUsed: number;
-  } | undefined>;
+  // Keyed by bundle identifier (or application name when there is none)
+  appUsage: Record<string, AppUsage | undefined>;
 }>({
-  name: 'usage-history'
+  name: 'usage-history',
+  // Bundle identifiers contain dots
+  accessPropertiesByDotNotation: false,
+  defaults: {
+    appUsage: {},
+  },
 });
 
-const usageHistory = store.get('appUsageHistory', {});
-
-const isValidApp = ({ownerName}: MacWindow) => !APP_BLACKLIST.includes(ownerName);
+const getUsageKey = (window: MacWindow) => window.bundleId ?? window.ownerName;
 
 const getWindowList = async () => {
-  const windows = await getWindows() as MacWindow[];
-  const images = await getAppIconListByPid(windows.map(win => win.pid), {
-    size: 16,
-    failOnError: false
-  }) as Array<{
-    pid: number;
-    icon: Buffer;
-  }>;
-
+  // 32 px icons: 16 pt at 2x
+  const {windows} = await runJson<{windows: MacWindow[]}>(['windows', '--icon-size', '32']);
+  const usageHistory = store.get('appUsage');
+  const seenApps = new Set<number>();
   let maxLastUsed = 0;
 
-  return windows.filter(window => isValidApp(window)).map(win => {
-    const iconImage = images.find(img => img.pid === win.pid);
-    const icon = iconImage?.icon ? nativeImage.createFromBuffer(iconImage.icon) : undefined;
+  return windows
+    .filter(window => {
+      // One entry per application: its frontmost window (the list is ordered front to back)
+      if (window.pid === process.pid || APP_BLACKLIST.has(window.ownerName) || seenApps.has(window.pid)) {
+        return false;
+      }
 
-    const window = {
-      ...win,
-      icon2x: icon,
-      icon: icon?.resize({width: 16, height: 16}),
-      count: 0,
-      lastUsed: 0,
-      ...usageHistory[win.pid]
-    };
+      seenApps.add(window.pid);
+      return true;
+    })
+    .map(window => {
+      const usage = {count: 0, lastUsed: 0, ...usageHistory[getUsageKey(window)]};
+      maxLastUsed = Math.max(maxLastUsed, usage.lastUsed);
+      return {window, count: usage.count, lastUsed: usage.lastUsed};
+    })
+    .toSorted((a, b) => {
+      if (a.lastUsed === maxLastUsed) {
+        return -1;
+      }
 
-    maxLastUsed = Math.max(maxLastUsed, window.lastUsed);
-    return window;
-  }).sort((a, b) => {
-    if (a.lastUsed === maxLastUsed) {
-      return -1;
-    }
+      if (b.lastUsed === maxLastUsed) {
+        return 1;
+      }
 
-    if (b.lastUsed === maxLastUsed) {
-      return 1;
-    }
+      return b.count - a.count;
+    })
+    .map(({window}) => window);
+};
 
-    return b.count - a.count;
+export const buildWindowsMenu = async (selected?: string) => {
+  const windows = await getWindowList();
+
+  return Menu.buildFromTemplate(
+    windows.map(window => ({
+      label: window.ownerName,
+      icon: window.icon
+        ? nativeImage.createFromBuffer(Buffer.from(window.icon, 'base64'), {scaleFactor: 2})
+        : undefined,
+      type: 'checkbox' as const,
+      checked: window.ownerName === selected,
+      click() {
+        activateApp(window);
+      },
+    })),
+  );
+};
+
+const updateAppUsageHistory = (window: MacWindow) => {
+  const usageHistory = store.get('appUsage');
+  const key = getUsageKey(window);
+
+  store.set('appUsage', {
+    ...usageHistory,
+    [key]: {
+      count: (usageHistory[key]?.count ?? 0) + 1,
+      lastUsed: Date.now(),
+    },
   });
 };
 
-export const buildWindowsMenu = async (selected: string) => {
-  const menu = new Menu();
-  const windows = await getWindowList();
-
-  for (const win of windows) {
-    menu.append(
-      new MenuItem({
-        label: win.ownerName,
-        icon: win.icon,
-        type: 'checkbox',
-        checked: win.ownerName === selected,
-        click: () => {
-          activateApp(win);
-        }
-      })
-    );
-  }
-
-  return menu;
-};
-
-const updateAppUsageHistory = (app: MacWindow) => {
-  const {count = 0} = usageHistory[app.pid] ?? {};
-
-  usageHistory[app.pid] = {
-    count: count + 1,
-    lastUsed: Date.now()
-  };
-
-  store.set('appUsageHistory', usageHistory);
+export const activateWindow = async (window: MacWindow) => {
+  await runJson(['activate', '--window', String(window.windowId)]);
 };
 
 export const activateApp = (window: MacWindow) => {
   updateAppUsageHistory(window);
-  windowManager.cropper?.selectApp(window, activateWindow);
+  windowManager.cropper?.selectApp(window);
 };

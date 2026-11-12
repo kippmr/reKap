@@ -1,14 +1,18 @@
-import path from 'path';
-import getFps from './utils/fps';
-import {getEncoding, convertToH264} from './utils/encoding';
-import {nativeImage, NativeImage, screen} from 'electron';
-import {ApertureOptions, Encoding} from './common/types';
-import {generateTimestampedName} from './utils/timestamped-name';
-import fs from 'fs';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {nativeImage, screen, type NativeImage} from 'electron';
+
+import {Encoding, type RecordingOptions} from './common/types';
+import {exportVideo} from './utils/helper';
 import {generatePreviewImage} from './utils/image-preview';
+import {probeVideo} from './utils/probe';
+import {allowMediaPath} from './utils/protocol';
+import {temporaryFile} from './utils/temp';
+import {generateTimestampedName} from './utils/timestamped-name';
 import {windowManager} from './windows/manager';
 
-interface VideoOptions {
+type VideoOptions = {
   filePath: string;
   title?: string;
   fps?: number;
@@ -16,7 +20,10 @@ interface VideoOptions {
   previewPath?: string;
   pixelDensity?: number;
   isNewRecording?: boolean;
-}
+};
+
+// Chromium on macOS decodes both through VideoToolbox, so these play in the editor as they are
+const playableEncodings = new Set<Encoding | undefined>([Encoding.h264, Encoding.hevc]);
 
 export class Video {
   static all = new Map<string, Video>();
@@ -45,6 +52,8 @@ export class Video {
     this.previewPath = options.previewPath;
 
     Video.all.set(this.filePath, this);
+    allowMediaPath(this.filePath);
+    allowMediaPath(this.previewPath);
 
     this.readyPromise = this.collectInfo();
     this.previewReadyPromise = this.readyPromise.then(async () => this.getPreviewPath());
@@ -59,10 +68,7 @@ export class Video {
   }
 
   async getFps() {
-    if (!this.fps) {
-      this.fps = Math.round(Number.parseFloat((await getFps(this.filePath)) ?? '0'));
-    }
-
+    await this.readyPromise;
     return this.fps;
   }
 
@@ -76,24 +82,26 @@ export class Video {
   }
 
   async getEncoding() {
-    if (!this.encoding) {
-      this.encoding = (await getEncoding(this.filePath)) as Encoding;
-    }
-
+    await this.readyPromise;
     return this.encoding;
   }
 
   async getPreviewPath() {
-    if (!await this.exists()) {
-      return;
+    if (!(await this.exists())) {
+      return undefined;
     }
 
     if (!this.previewPath) {
-      if (this.encoding === 'h264') {
+      if (playableEncodings.has(this.encoding)) {
         this.previewPath = this.filePath;
       } else {
-        this.previewPath = await convertToH264(this.filePath);
+        // ProRes and the like: transcode once (hardware decode to hardware encode) for the editor
+        const previewPath = temporaryFile({extension: 'mp4'});
+        await exportVideo(this.filePath, previewPath, {codec: 'h264'});
+        this.previewPath = previewPath;
       }
+
+      allowMediaPath(this.previewPath);
     }
 
     return this.previewPath;
@@ -111,10 +119,7 @@ export class Video {
   }
 
   async generatePreviewImage() {
-    if (!this.previewImage) {
-      this.previewImage = await generatePreviewImage(this.filePath);
-    }
-
+    this.previewImage ??= await generatePreviewImage(this.filePath);
     return this.previewImage;
   }
 
@@ -131,35 +136,47 @@ export class Video {
   }
 
   private async collectInfo() {
-    if (!await this.exists()) {
+    // A new recording already knows what it was recorded with
+    if (!this.fps || !this.encoding) {
+      try {
+        const info = await probeVideo(this.filePath);
+        this.fps ||= Math.round(info.fps);
+        this.encoding ??= info.encoding;
+      } catch {
+        // Missing or unreadable file: stays not ready
+        return;
+      }
+    } else if (!(await this.exists())) {
       return;
     }
-
-    await Promise.all([
-      this.getFps(),
-      this.getEncoding()
-    ]);
 
     this.isReady = true;
   }
 }
 
 export class Recording extends Video {
-  apertureOptions: ApertureOptions;
+  recordingOptions: RecordingOptions;
 
-  constructor(options: VideoOptions & {apertureOptions: ApertureOptions}) {
+  constructor(options: VideoOptions & {recordingOptions: RecordingOptions}) {
     const displays = screen.getAllDisplays();
-    const pixelDensity = displays.find(display => display.id === options.apertureOptions.screenId)?.scaleFactor;
+    const pixelDensity = displays.find(display => display.id === options.recordingOptions.screenId)?.scaleFactor;
 
     super({
       filePath: options.filePath,
       title: options.title ?? generateTimestampedName(),
-      fps: options.apertureOptions.fps,
-      encoding: options.apertureOptions.videoCodec ?? Encoding.h264,
-      pixelDensity
+      fps: options.recordingOptions.fps,
+      encoding: options.recordingOptions.videoCodec ?? Encoding.h264,
+      pixelDensity,
     });
 
-    this.apertureOptions = options.apertureOptions;
+    this.recordingOptions = options.recordingOptions;
     this.isNewRecording = true;
+  }
+
+  /**
+  @deprecated Use `recordingOptions`.
+  */
+  get apertureOptions() {
+    return this.recordingOptions;
   }
 }

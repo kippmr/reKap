@@ -1,48 +1,65 @@
 import {systemPreferences, shell, dialog, app} from 'electron';
-const {hasScreenCapturePermission, hasPromptedForPermission} = require('mac-screen-capture-permissions');
-const {ensureDockIsShowing} = require('../utils/dock');
+
+import {runJson} from '../utils/helper';
+
+// Main process only. The renderer goes through `window.kap.permissions`.
+
+export type PrivacyPane =
+  | 'Privacy_Microphone'
+  | 'Privacy_ScreenCapture'
+  | 'Privacy_Accessibility'
+  | 'Privacy_AudioCapture';
 
 let isDialogShowing = false;
 
-const promptSystemPreferences = (options: {message: string; detail: string; systemPreferencesPath: string}) => async ({hasAsked}: {hasAsked?: boolean} = {}) => {
-  if (hasAsked || isDialogShowing) {
-    return false;
-  }
+export const openSystemPreferences = async (pane: PrivacyPane) =>
+  shell.openExternal(`x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?${pane}`);
 
-  isDialogShowing = true;
-  await ensureDockIsShowing(async () => {
-    const {response} = await dialog.showMessageBox({
-      type: 'warning',
-      buttons: ['Open System Preferences', 'Cancel'],
-      defaultId: 0,
-      message: options.message,
-      detail: options.detail,
-      cancelId: 1
-    });
-    isDialogShowing = false;
-
-    if (response === 0) {
-      await openSystemPreferences(options.systemPreferencesPath);
-      app.quit();
+const promptSystemSettings =
+  (options: {message: string; detail: string; pane: PrivacyPane}) =>
+  async ({hasAsked}: {hasAsked?: boolean} = {}) => {
+    if (hasAsked || isDialogShowing) {
+      return false;
     }
-  });
 
-  return false;
-};
+    isDialogShowing = true;
 
-export const openSystemPreferences = async (path: string) => shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${path}`);
+    try {
+      app.focus({steal: true});
+      const {response} = await dialog.showMessageBox({
+        type: 'warning',
+        buttons: ['Open System Settings', 'Cancel'],
+        defaultId: 0,
+        message: options.message,
+        detail: options.detail,
+        cancelId: 1,
+      });
+
+      if (response === 0) {
+        await openSystemPreferences(options.pane);
+        app.quit();
+      }
+    } finally {
+      isDialogShowing = false;
+    }
+
+    return false;
+  };
 
 // Microphone
 
 const getMicrophoneAccess = () => systemPreferences.getMediaAccessStatus('microphone');
 
-const microphoneFallback = promptSystemPreferences({
+const microphoneFallback = promptSystemSettings({
   message: 'Kap cannot access the microphone.',
-  detail: 'Kap requires microphone access to be able to record audio. You can grant this in the System Preferences. Afterwards, launch Kap for the changes to take effect.',
-  systemPreferencesPath: 'Privacy_Microphone'
+  detail:
+    'Kap requires microphone access to be able to record audio. You can grant this in System Settings. Afterwards, launch Kap for the changes to take effect.',
+  pane: 'Privacy_Microphone',
 });
 
-export const ensureMicrophonePermissions = async (fallback = microphoneFallback) => {
+export const ensureMicrophonePermissions = async (
+  fallback: (options?: {hasAsked?: boolean}) => Promise<boolean> = microphoneFallback,
+) => {
   const access = getMicrophoneAccess();
 
   if (access === 'granted') {
@@ -50,13 +67,9 @@ export const ensureMicrophonePermissions = async (fallback = microphoneFallback)
   }
 
   if (access !== 'denied') {
-    const granted = await systemPreferences.askForMediaAccess('microphone');
+    const isGranted = await systemPreferences.askForMediaAccess('microphone');
 
-    if (granted) {
-      return true;
-    }
-
-    return fallback({hasAsked: true});
+    return isGranted ? true : fallback({hasAsked: true});
   }
 
   return fallback();
@@ -64,26 +77,47 @@ export const ensureMicrophonePermissions = async (fallback = microphoneFallback)
 
 export const hasMicrophoneAccess = () => getMicrophoneAccess() === 'granted';
 
-// Screen Capture (10.15 and newer)
+// Screen capture
 
-const screenCaptureFallback = promptSystemPreferences({
+const screenCaptureFallback = promptSystemSettings({
   message: 'Kap cannot record the screen.',
-  detail: 'Kap requires screen capture access to be able to record the screen. You can grant this in the System Preferences. Afterwards, launch Kap for the changes to take effect.',
-  systemPreferencesPath: 'Privacy_ScreenCapture'
+  detail:
+    'Kap requires screen recording access to be able to record the screen. You can grant this in System Settings. Afterwards, launch Kap for the changes to take effect.',
+  pane: 'Privacy_ScreenCapture',
 });
 
-export const ensureScreenCapturePermissions = (fallback = screenCaptureFallback) => {
-  const hadAsked = hasPromptedForPermission();
+export const hasScreenCaptureAccess = () => systemPreferences.getMediaAccessStatus('screen') === 'granted';
 
-  const hasAccess = hasScreenCapturePermission();
+let hasRequestedScreenCapture = false;
 
-  if (hasAccess) {
+/**
+Returns whether Kap can record the screen. The first time it cannot, the system prompt is shown
+(through `kap-helper permissions --request screen`, which is attributed to Kap); after that a
+dialog pointing to System Settings.
+*/
+export const ensureScreenCapturePermissions = async (
+  fallback: (options?: {hasAsked?: boolean}) => Promise<boolean> = screenCaptureFallback,
+) => {
+  if (hasScreenCaptureAccess()) {
     return true;
   }
 
-  fallback({hasAsked: !hadAsked});
-  return false;
+  const status = systemPreferences.getMediaAccessStatus('screen');
+
+  if (status === 'not-determined' && !hasRequestedScreenCapture) {
+    hasRequestedScreenCapture = true;
+
+    try {
+      const {screen} = await runJson<{screen: boolean}>(['permissions', '--request', 'screen']);
+
+      if (screen) {
+        return true;
+      }
+    } catch {}
+
+    // The system prompt was just shown, don't stack our own dialog on top of it
+    return fallback({hasAsked: true});
+  }
+
+  return fallback();
 };
-
-export const hasScreenCaptureAccess = () => hasScreenCapturePermission();
-

@@ -1,32 +1,28 @@
-/* eslint-disable array-element-newline */
-'use strict';
+import fs from 'node:fs';
 
 import {shell, clipboard} from 'electron';
-import fs from 'fs';
 import Store from 'electron-store';
-import execa from 'execa';
-import tempy from 'tempy';
-import {SetOptional} from 'type-fest';
+import type {SetOptional} from 'type-fest';
 
-import {windowManager} from './windows/manager';
+import type {RecordingOptions} from './common/types';
 import {plugins} from './plugins';
+import {exportVideo} from './utils/helper';
+import {probeVideo} from './utils/probe';
+import {temporaryFile} from './utils/temp';
 import {generateTimestampedName} from './utils/timestamped-name';
 import {Video} from './video';
-import {ApertureOptions} from './common/types';
-import Sentry, {isSentryEnabled} from './utils/sentry';
+import {windowManager} from './windows/manager';
 
-import ffmpegPath from './utils/ffmpeg-path';
-
-export interface PastRecording {
+export type PastRecording = {
   filePath: string;
   name: string;
   date: string;
-}
+};
 
-export interface ActiveRecording extends PastRecording {
-  apertureOptions: ApertureOptions;
+export type ActiveRecording = {
+  recordingOptions: RecordingOptions;
   plugins: Record<string, Record<string, any>>;
-}
+} & PastRecording;
 
 export const recordingHistory = new Store<{
   activeRecording: ActiveRecording;
@@ -38,21 +34,21 @@ export const recordingHistory = new Store<{
       type: 'object',
       properties: {
         filePath: {
-          type: 'string'
+          type: 'string',
         },
         name: {
-          type: 'string'
+          type: 'string',
         },
         date: {
-          type: 'string'
+          type: 'string',
         },
-        apertureOptions: {
-          type: 'object'
+        recordingOptions: {
+          type: 'object',
         },
         plugins: {
-          type: 'object'
-        }
-      }
+          type: 'object',
+        },
+      },
     },
     recordings: {
       type: 'array',
@@ -61,33 +57,33 @@ export const recordingHistory = new Store<{
         type: 'object',
         properties: {
           filePath: {
-            type: 'string'
+            type: 'string',
           },
           name: {
-            type: 'string'
+            type: 'string',
           },
           date: {
-            type: 'string'
-          }
-        }
-      }
-    }
-  }
+            type: 'string',
+          },
+        },
+      },
+    },
+  },
 });
 
 export const setCurrentRecording = ({
   filePath,
   name = generateTimestampedName(),
   date = new Date().toISOString(),
-  apertureOptions,
-  plugins = {}
+  recordingOptions,
+  plugins,
 }: SetOptional<ActiveRecording, 'name' | 'date'>) => {
   recordingHistory.set('activeRecording', {
     filePath,
     name,
     date,
-    apertureOptions,
-    plugins
+    recordingOptions,
+    plugins,
   });
 };
 
@@ -96,11 +92,17 @@ export const updatePluginState = (state: ActiveRecording['plugins']) => {
 };
 
 export const stopCurrentRecording = (recordingName?: string) => {
-  const {filePath, name} = recordingHistory.get('activeRecording');
+  const activeRecording = recordingHistory.get('activeRecording');
+
+  if (!activeRecording) {
+    return;
+  }
+
+  const {filePath, name} = activeRecording;
   addRecording({
     filePath,
     name: recordingName ?? name,
-    date: new Date().toISOString()
+    date: new Date().toISOString(),
   });
   recordingHistory.delete('activeRecording');
 };
@@ -129,7 +131,7 @@ export const cleanPastRecordings = () => {
 };
 
 export const cleanUpRecordingPlugins = (usedPlugins: ActiveRecording['plugins']) => {
-  const recordingPlugins = plugins.recordingPlugins;
+  const {recordingPlugins} = plugins;
 
   for (const pluginName of Object.keys(usedPlugins)) {
     const plugin = recordingPlugins.find(p => p.name === pluginName);
@@ -146,17 +148,16 @@ export const cleanUpRecordingPlugins = (usedPlugins: ActiveRecording['plugins'])
 export const handleIncompleteRecording = async (recording: ActiveRecording) => {
   cleanUpRecordingPlugins(recording.plugins);
 
+  // Recordings are written as fragmented MP4, so after a crash the file is normally playable
+  // up to the last completed fragment. Reading its header is enough to know.
   try {
-    await execa(ffmpegPath, [
-      '-i', recording.filePath,
-      // Verbosity level
-      '-v', 'error',
-      // Force file type to null (we don't want to actually generate a file)
-      // https://trac.ffmpeg.org/wiki/Null
-      '-f', 'null', '-'
-    ]);
+    const info = await probeVideo(recording.filePath);
+
+    if (!info.hasVideo || info.duration <= 0) {
+      throw new Error('The file does not contain any video');
+    }
   } catch (error) {
-    return handleCorruptRecording(recording, (error as any).stderr);
+    return handleCorruptRecording(recording, (error as Error).message);
   }
 
   return handleRecording(recording);
@@ -166,101 +167,91 @@ const handleRecording = async (recording: ActiveRecording) => {
   addRecording({
     filePath: recording.filePath,
     name: recording.name,
-    date: recording.date
+    date: recording.date,
   });
 
   return windowManager.dialog?.open({
-    title: 'Kap didn\'t shut down correctly.',
+    title: "Kap didn't shut down correctly.",
     detail: 'Looks like Kap crashed during a recording. Kap was able to locate the file and it appears to be playable.',
     buttons: [
       'Close',
       {
         label: 'Show in Finder',
-        action: () => {
+        action() {
           shell.showItemInFolder(recording.filePath);
-        }
+        },
       },
       {
         label: 'Show in Editor',
-        action: async () => Video.getOrCreate({filePath: recording.filePath, title: recording.name}).openEditorWindow()
-      }
-    ]
+        action: async () => Video.getOrCreate({filePath: recording.filePath, title: recording.name}).openEditorWindow(),
+      },
+    ],
   });
 };
 
-const knownErrors = [{
-  test: (error: string) => error.includes('moov atom not found'),
-  fix: async (filePath: string): Promise<string | void> => {
-    try {
-      const outputPath = tempy.file({extension: 'mp4'});
+// Copy the samples that can be read into a new, well-formed file
+const repairRecording = async (filePath: string): Promise<string | undefined> => {
+  const outputPath = temporaryFile({extension: 'mp4'});
 
-      await execa(ffmpegPath, [
-        '-i',
-        filePath,
-        // Copy both streams
-        '-vcodec',
-        'copy',
-        '-acodec',
-        'copy',
-        // Attempt to move the moov atom to the start of the file
-        '-movflags',
-        'faststart',
-        outputPath
-      ]);
-
-      return outputPath;
-    } catch {}
+  try {
+    await exportVideo(filePath, outputPath);
+    return outputPath;
+  } catch {
+    return undefined;
   }
-}];
+};
 
 const handleCorruptRecording = async (recording: ActiveRecording, error: string) => {
-  const options: any = {
-    title: 'Kap didn\'t shut down correctly.',
-    detail: `Looks like Kap crashed during a recording. We were able to locate the file. Unfortunately, it appears to be corrupt.\n\n${error}`,
-    cancelId: 0,
-    defaultId: 2,
-    buttons: [
-      'Close',
-      {
-        label: 'Copy Error',
-        action: () => {
-          clipboard.writeText(error);
-        }
+  const failedButtons = [
+    'Close',
+    {
+      label: 'Copy Error',
+      action() {
+        clipboard.writeText(error);
       },
-      {
-        label: 'Show in Finder',
-        action: () => {
-          shell.showItemInFolder(recording.filePath);
-        }
-      }
-    ]
-  };
+    },
+    {
+      label: 'Show in Finder',
+      action() {
+        shell.showItemInFolder(recording.filePath);
+      },
+    },
+  ];
 
-  const applicableErrors = knownErrors.filter(({test}) => test(error));
-
-  if (applicableErrors.length === 0) {
-    if (isSentryEnabled) {
-      // Collect info about possible unknown errors, to see if we can implement fixes using ffmpeg
-      Sentry.captureException(new Error(`Corrupt recording: ${error}`));
-    }
-
-    return windowManager.dialog?.open(options);
+  if (!fs.existsSync(recording.filePath)) {
+    return windowManager.dialog?.open({
+      title: "Kap didn't shut down correctly.",
+      detail: 'Looks like Kap crashed during a recording. Unfortunately, the recording could not be found.',
+      buttons: ['Close'],
+    });
   }
 
-  options.message = 'We can attempt to repair the recording.';
-  options.defaultId = 3;
-  options.buttons.push({
-    label: 'Attempt to Fix',
-    activeLabel: 'Attempting to Fix…',
-    action: async (_: any, updateUi: any) => {
-      for (const {fix} of applicableErrors) {
-        const outputPath = await fix(recording.filePath);
+  return windowManager.dialog?.open({
+    title: "Kap didn't shut down correctly.",
+    detail: `Looks like Kap crashed during a recording. We were able to locate the file. Unfortunately, it appears to be corrupt.\n\n${error}`,
+    message: 'We can attempt to repair the recording.',
+    cancelId: 0,
+    defaultId: 3,
+    buttons: [
+      ...failedButtons,
+      {
+        label: 'Attempt to Fix',
+        activeLabel: 'Attempting to Fix…',
+        async action(_: unknown, updateUi: (options: any) => void) {
+          const outputPath = await repairRecording(recording.filePath);
 
-        if (outputPath) {
+          if (!outputPath) {
+            return updateUi({
+              message: 'Kap was unable to repair the recording.',
+              defaultId: 2,
+              buttons: failedButtons,
+            });
+          }
+
           addRecording({
             filePath: outputPath,
             name: recording.name,
-            date: new Date().toISOString()
+            date: new Date().toISOString(),
           });
 
           return updateUi({
@@ -270,42 +261,20 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
               'Close',
               {
                 label: 'Show in Finder',
-                action: () => {
+                action() {
                   shell.showItemInFolder(outputPath);
-                }
+                },
               },
               {
                 label: 'Show in Editor',
-                action: async () => Video.getOrCreate({filePath: outputPath, title: recording.name}).openEditorWindow()
-              }
-            ]
+                action: async () => Video.getOrCreate({filePath: outputPath, title: recording.name}).openEditorWindow(),
+              },
+            ],
           });
-        }
-      }
-
-      return updateUi({
-        message: 'Kap was unable to repair the recording.',
-        defaultId: 2,
-        buttons: [
-          'Close',
-          {
-            label: 'Copy Error',
-            action: () => {
-              clipboard.writeText(error);
-            }
-          },
-          {
-            label: 'Show in Finder',
-            action: () => {
-              shell.showItemInFolder(recording.filePath);
-            }
-          }
-        ]
-      });
-    }
+        },
+      },
+    ],
   });
-
-  return windowManager.dialog?.open(options);
 };
 
 export const hasActiveRecording = async () => {

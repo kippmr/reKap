@@ -1,71 +1,69 @@
-import {hasMicrophoneAccess} from '../common/system-permissions';
-import * as audioDevices from 'macos-audio-devices';
-import {settings} from '../common/settings';
 import {defaultInputDeviceId} from '../common/constants';
-import Sentry from './sentry';
-const aperture = require('aperture');
+import {settings} from '../common/settings';
+import {hasMicrophoneAccess} from '../common/system-permissions';
+import {showError} from './errors';
+import {runJson} from './helper';
 
-const {showError} = require('./errors');
+export type AudioDevice = {
+  id: string;
+  name: string;
+};
 
-export const getAudioDevices = async () => {
+const listInputDevices = async () => {
+  type HelperAudioDevice = {
+    isDefault: boolean;
+    manufacturer: string;
+    transportType: string;
+  } & AudioDevice;
+  const {devices} = await runJson<{devices: HelperAudioDevice[]}>(['audio-devices']);
+  return devices;
+};
+
+export const getAudioDevices = async (): Promise<AudioDevice[]> => {
   if (!hasMicrophoneAccess()) {
     return [];
   }
 
   try {
-    const devices = await audioDevices.getInputDevices();
+    const devices = await listInputDevices();
 
-    return devices.sort((a, b) => {
-      if (a.transportType === b.transportType) {
-        return a.name.localeCompare(b.name);
-      }
+    return devices
+      .toSorted((a, b) => {
+        if (a.transportType === b.transportType) {
+          return a.name.localeCompare(b.name);
+        }
 
-      if (a.transportType === 'builtin') {
-        return -1;
-      }
+        if (a.transportType === 'builtin') {
+          return -1;
+        }
 
-      if (b.transportType === 'builtin') {
-        return 1;
-      }
+        if (b.transportType === 'builtin') {
+          return 1;
+        }
 
-      return 0;
-    }).map(device => ({id: device.uid, name: device.name}));
+        return 0;
+      })
+      .map(({id, name}) => ({id, name}));
   } catch (error) {
-    try {
-      const devices = await aperture.audioDevices();
-
-      if (!Array.isArray(devices)) {
-        Sentry.captureException(new Error(`devices is not an array: ${JSON.stringify(devices)}`));
-        showError(error);
-        return [];
-      }
-
-      return devices;
-    } catch (error) {
-      showError(error);
-      return [];
-    }
+    showError(error as Error);
+    return [];
   }
 };
 
-export const getDefaultInputDevice = () => {
+export const getDefaultInputDevice = async (): Promise<AudioDevice | undefined> => {
   try {
-    const device = audioDevices.getDefaultInputDevice.sync();
-    return {
-      id: device.uid,
-      name: device.name
-    };
+    const device = (await listInputDevices()).find(device => device.isDefault);
+    return device && {id: device.id, name: device.name};
   } catch {
-    // Running on 10.13 and don't have swift support libs. No need to report
     return undefined;
   }
 };
 
-export const getSelectedInputDeviceId = () => {
+export const getSelectedInputDeviceId = async () => {
   const audioInputDeviceId = settings.get('audioInputDeviceId', defaultInputDeviceId);
 
   if (audioInputDeviceId === defaultInputDeviceId) {
-    const device = getDefaultInputDevice();
+    const device = await getDefaultInputDevice();
     return device?.id;
   }
 
@@ -75,10 +73,10 @@ export const getSelectedInputDeviceId = () => {
 export const initializeDevices = async () => {
   const audioInputDeviceId = settings.get('audioInputDeviceId');
 
-  if (hasMicrophoneAccess()) {
+  if (audioInputDeviceId !== defaultInputDeviceId && hasMicrophoneAccess()) {
     const devices = await getAudioDevices();
 
-    if (!devices.some((device: any) => device.id === audioInputDeviceId)) {
+    if (devices.every(device => device.id !== audioInputDeviceId)) {
       settings.set('audioInputDeviceId', defaultInputDeviceId);
     }
   }
