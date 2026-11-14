@@ -1,40 +1,44 @@
 import type {BrowserWindow} from 'electron';
-import {MacWindow} from '../utils/windows';
+
+import type {MacWindow} from '../utils/windows';
 import type {Video} from '../video';
 import type {DialogOptions} from './dialog';
 import type {PreferencesWindowOptions} from './preferences';
 
-export interface EditorManager {
+export type EditorManager = {
   open: (video: Video) => Promise<void>;
   areAnyBlocking: () => boolean;
-}
+  getVideo: (window: BrowserWindow) => Video | undefined;
+};
 
-export interface CropperManager {
+export type CropperManager = {
   open: () => Promise<void>;
   close: () => void;
   disable: () => void;
   setRecording: () => void;
   isOpen: () => boolean;
-  selectApp: (window: MacWindow, activateWindow: (ownerName: string) => Promise<void>) => void;
-}
+  selectApp: (window: MacWindow) => Promise<void>;
+};
 
-export interface ConfigManager {
+export type ConfigManager = {
   open: (pluginName: string) => Promise<void>;
-}
+  openForEditService: (pluginName: string, serviceTitle: string, parent: BrowserWindow) => Promise<void>;
+};
 
-export interface DialogManager {
+export type DialogManager = {
   open: (options: DialogOptions) => Promise<number | void>;
-}
+  performAction: (window: BrowserWindow, index: number) => Promise<void>;
+};
 
-export interface ExportsManager {
+export type ExportsManager = {
   open: () => Promise<BrowserWindow>;
   get: () => BrowserWindow | undefined;
-}
+};
 
-export interface PreferencesManager {
-  open: (options?: PreferencesWindowOptions) => Promise<BrowserWindow>;
+export type PreferencesManager = {
+  open: (options?: PreferencesWindowOptions) => Promise<BrowserWindow | undefined>;
   close: () => void;
-}
+};
 
 export class WindowManager {
   editor?: EditorManager;

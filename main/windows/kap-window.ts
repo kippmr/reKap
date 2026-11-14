@@ -1,73 +1,63 @@
-import electron, {app, BrowserWindow, Menu} from 'electron';
-import {ipcMain as ipc} from 'electron-better-ipc';
-import pEvent from 'p-event';
-import {customApplicationMenu, defaultApplicationMenu, MenuModifier} from '../menus/application';
-import {loadRoute} from '../utils/routes';
+import {app, type BrowserWindow, Menu, type BrowserWindowConstructorOptions} from 'electron';
 
-interface KapWindowOptions<State> extends Electron.BrowserWindowConstructorOptions {
-  route: string;
+import type {WindowKind} from '../common/bridge';
+import {
+  customApplicationMenu as customAppMenu,
+  defaultApplicationMenu as defaultAppMenu,
+  type MenuModifier,
+} from '../menus/application';
+import {sendEvent, whenWindowReady} from '../utils/ipc';
+import {createWindow} from './create-window';
+
+type KapWindowOptions<State> = {
+  route: WindowKind;
+  // Show the window when the page calls `kap.window.ready()` instead of when it has loaded
   waitForMount?: boolean;
   initialState?: State;
   menu?: MenuModifier;
-  dock?: boolean;
-}
+} & BrowserWindowConstructorOptions;
 
-// TODO: remove this when all windows use KapWindow
+// Windows that are not a KapWindow (preferences, config, dialogs) get the default menu
 app.on('browser-window-focus', (_, window) => {
   if (!KapWindow.fromId(window.id)) {
-    Menu.setApplicationMenu(Menu.buildFromTemplate(defaultApplicationMenu()));
+    Menu.setApplicationMenu(Menu.buildFromTemplate(defaultAppMenu()));
   }
 });
 
-// Has to be named BrowserWindow because of
-// https://github.com/electron/electron/blob/master/lib/browser/api/browser-window.ts#L82
 export default class KapWindow<State = any> {
-  static defaultOptions: Partial<KapWindowOptions<any>> = {
+  static defaultOptions = {
     waitForMount: true,
-    dock: true,
-    menu: defaultMenu => defaultMenu
+    menu: (defaultMenu => defaultMenu) as MenuModifier,
   };
 
   private static readonly windows = new Map<number, KapWindow>();
 
   browserWindow: BrowserWindow;
   state?: State;
-  menu: Menu = Menu.buildFromTemplate(defaultApplicationMenu());
+  menu: Electron.Menu = Menu.buildFromTemplate(defaultAppMenu());
   readonly id: number;
 
   private readonly readyPromise: Promise<void>;
-  private readonly cleanupMethods: Array<() => void> = [];
-  private readonly options: KapWindowOptions<State>;
+  private readonly options: KapWindowOptions<State> & typeof KapWindow.defaultOptions;
 
-  constructor(private readonly props: KapWindowOptions<State>) {
-    const {
-      route,
-      waitForMount,
-      initialState,
-      ...rest
-    } = props;
+  constructor(props: KapWindowOptions<State>) {
+    const {route, waitForMount: _waitForMount, initialState, menu: _menu, ...rest} = props;
 
-    this.browserWindow = new BrowserWindow({
-      ...rest,
-      webPreferences: {
-        nodeIntegration: true,
-        enableRemoteModule: true,
-        contextIsolation: false,
-        ...rest.webPreferences
-      },
-      show: false
+    this.options = {
+      ...KapWindow.defaultOptions,
+      ...props,
+    };
+
+    this.state = initialState;
+
+    this.browserWindow = createWindow(route, rest, {
+      // The page reads this with `kap.window.getState()`
+      getState: () => this.state,
     });
 
     this.id = this.browserWindow.id;
     KapWindow.windows.set(this.id, this);
 
-    this.cleanupMethods = [];
-    this.options = {
-      ...KapWindow.defaultOptions,
-      ...props
-    };
-
-    this.state = initialState;
     this.generateMenu();
     this.readyPromise = this.setupWindow();
   }
@@ -86,89 +76,44 @@ export default class KapWindow<State = any> {
 
   cleanup = () => {
     KapWindow.windows.delete(this.id);
-
-    for (const method of this.cleanupMethods) {
-      method();
-    }
   };
 
-  callRenderer = async <T, R>(channel: string, data?: T) => {
-    return ipc.callRenderer<T, R>(this.browserWindow, channel, data);
-  };
-
-  answerRenderer = <T, R>(channel: string, callback: (data: T, window: electron.BrowserWindow) => R) => {
-    this.cleanupMethods.push(ipc.answerRenderer(this.browserWindow, channel, callback));
-  };
-
-  setState = (partialState: State) => {
+  setState = (partialState: Partial<State>) => {
     this.state = {
       ...this.state,
-      ...partialState
-    };
+      ...partialState,
+    } as State;
 
-    this.callRenderer('kap-window-state', this.state);
+    sendEvent(this.browserWindow, 'window.state', this.state);
   };
 
-  whenReady = async () => {
-    return this.readyPromise;
-  };
+  whenReady = async () => this.readyPromise;
 
   private readonly generateMenu = () => {
-    this.menu = Menu.buildFromTemplate(
-      customApplicationMenu(this.options.menu!)
-    );
+    this.menu = Menu.buildFromTemplate(customAppMenu(this.options.menu));
   };
 
   private async setupWindow() {
-    const {waitForMount} = this.options;
+    const {browserWindow} = this;
 
-    KapWindow.windows.set(this.id, this);
+    browserWindow.on('closed', this.cleanup);
 
-    this.browserWindow.on('show', () => {
-      if (this.options.dock && !app.dock.isVisible) {
-        app.dock.show();
-      }
-    });
-
-    this.browserWindow.on('close', this.cleanup);
-    this.browserWindow.on('closed', this.cleanup);
-
-    this.browserWindow.on('focus', () => {
+    browserWindow.on('focus', () => {
       this.generateMenu();
       Menu.setApplicationMenu(this.menu);
     });
 
-    this.webContents.on('did-finish-load', async () => {
-      if (this.state) {
-        this.callRenderer('kap-window-state', this.state);
-      }
-    });
-
-    this.answerRenderer('kap-window-state', () => this.state);
-
-    loadRoute(this.browserWindow, this.props.route);
-
-    if (waitForMount) {
-      return new Promise<void>(resolve => {
-        this.answerRenderer('kap-window-mount', () => {
-          if (!this.browserWindow.isVisible()) {
-            this.browserWindow.show();
-          }
-
-          resolve();
-        });
+    if (this.options.waitForMount) {
+      await whenWindowReady(browserWindow);
+    } else {
+      await new Promise<void>(resolve => {
+        browserWindow.once('ready-to-show', resolve);
+        browserWindow.once('closed', resolve);
       });
     }
 
-    await pEvent(this.webContents, 'did-finish-load');
-    this.browserWindow.show();
+    if (!browserWindow.isDestroyed() && !browserWindow.isVisible()) {
+      browserWindow.show();
+    }
   }
-
-  // Use this around any call that causes:
-  // TypeError: Object has been destroyed
-  // private readonly executeIfNotDestroyed = (callback: () => void) => {
-  //   if (!this.browserWindow.isDestroyed()) {
-  //     callback();
-  //   }
-  // };
 }

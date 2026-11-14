@@ -1,11 +1,38 @@
-import setupRemoteState from './setup-remote-state';
+import type {BrowserWindow} from 'electron';
 
-const remoteStateNames = ['editor-options', 'exports', 'exports-list'];
+import editorOptions, {name as editorOptionsName} from './editor-options';
+import exportsState, {name as exportsName} from './exports';
+import exportsList, {name as exportsListName} from './exports-list';
+import setupRemoteState, {type RemoteStateInstance} from './setup-remote-state';
 
-export const setupRemoteStates = async () => {
-  return Promise.all(remoteStateNames.map(async fileName => {
-    const state = require(`./${fileName}`);
-    console.log(`Setting up remote-state: ${state.name}`);
-    setupRemoteState(state.name, state.default);
-  }));
+// Each remote state lives in main and is mirrored into the pages that subscribe to it through
+// `kap.remoteState` (see renderer/hooks/use-remote-state).
+const remoteStates = new Map<string, RemoteStateInstance>();
+
+export const setupRemoteStates = () => {
+  remoteStates.set(editorOptionsName, setupRemoteState(editorOptionsName, editorOptions as any));
+  remoteStates.set(exportsName, setupRemoteState(exportsName, exportsState as any));
+  remoteStates.set(exportsListName, setupRemoteState(exportsListName, exportsList as any));
 };
+
+const getRemoteState = (name: string) => {
+  const remoteState = remoteStates.get(name);
+
+  if (!remoteState) {
+    throw new Error(`Unknown remote state “${name}”`);
+  }
+
+  return remoteState;
+};
+
+export const subscribeToRemoteState = (name: string, window: BrowserWindow, id?: string) =>
+  getRemoteState(name).subscribe(window, id);
+
+export const getRemoteStateValue = async (name: string, window: BrowserWindow, id?: string) =>
+  getRemoteState(name).getState(window, id);
+
+export const callRemoteStateAction = async (
+  name: string,
+  window: BrowserWindow,
+  action: {key: string; data: unknown[]; id?: string},
+) => getRemoteState(name).callAction(window, action);

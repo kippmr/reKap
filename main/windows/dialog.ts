@@ -1,75 +1,106 @@
-'use strict';
+import type {BrowserWindow} from 'electron';
 
-import {BrowserWindow, Rectangle} from 'electron';
-import {ipcMain as ipc} from 'electron-better-ipc';
-import {loadRoute} from '../utils/routes';
+import {callRenderer, whenWindowReady} from '../utils/ipc';
+import {createWindow} from './create-window';
 import {windowManager} from './manager';
 
 const DIALOG_MIN_WIDTH = 420;
 const DIALOG_MIN_HEIGHT = 150;
 
-export type DialogOptions = any;
+export type DialogButton =
+  | string
+  | {
+      label: string;
+      activeLabel?: string;
+      action?: (cleanup: (value?: number) => void, updateUi: (options: DialogOptions) => Promise<void>) => unknown;
+    };
 
-const showDialog = async (options: DialogOptions) => new Promise<number | void>(resolve => {
-  const dialogWindow = new BrowserWindow({
-    width: 1,
-    height: 1,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    vibrancy: 'window',
-    show: false,
-    alwaysOnTop: true,
-    center: true,
-    title: '',
-    useContentSize: true,
-    webPreferences: {
-      nodeIntegration: true,
-      enableRemoteModule: true,
-      contextIsolation: false
-    }
-  });
+export type DialogOptions = {
+  title?: string;
+  message?: string;
+  detail?: string;
+  buttons: DialogButton[];
+  defaultId?: number;
+  cancelId?: number;
+};
 
-  loadRoute(dialogWindow, 'dialog');
+// The handler of the dialog shown in each dialog window, for `kap.dialogWindow.performAction()`
+const actionHandlers = new Map<BrowserWindow, (index: number) => Promise<void>>();
 
-  let buttons: any[];
-  let wasActionTaken;
+const showDialog = async (options: DialogOptions) =>
+  new Promise<number | void>(resolve => {
+    const dialogWindow = createWindow('dialog', {
+      width: 1,
+      height: 1,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      vibrancy: 'window',
+      alwaysOnTop: true,
+      center: true,
+      title: '',
+      useContentSize: true,
+    });
 
-  const updateUi = async (newOptions: DialogOptions) => {
-    wasActionTaken = true;
-    buttons = newOptions.buttons.map((button: any) => {
-      if (typeof button === 'string') {
-        return {label: button};
+    let buttons: Array<Exclude<DialogButton, string>> = [];
+    let wasActionTaken = false;
+    let isDone = false;
+
+    const cleanup = (value?: number) => {
+      wasActionTaken = true;
+
+      if (isDone) {
+        return;
       }
 
-      return button;
-    });
+      isDone = true;
+      actionHandlers.delete(dialogWindow);
 
-    const cancelButton = buttons.findIndex(({label}) => label === 'Cancel');
+      if (!dialogWindow.isDestroyed()) {
+        dialogWindow.close();
+      }
 
-    const {width, height} = await ipc.callRenderer<any, Rectangle>(dialogWindow, 'data', {
-      cancelId: cancelButton > 0 ? cancelButton : undefined,
-      ...options,
-      ...newOptions,
-      buttons: buttons.map(({label, activeLabel}) => ({label, activeLabel})),
-      id: dialogWindow.id
-    });
+      resolve(value);
+    };
 
-    const bounds = dialogWindow.getBounds();
-    const titleBarHeight = dialogWindow.getSize()[1] - dialogWindow.getContentSize()[1];
+    const updateUi = async (newOptions: DialogOptions) => {
+      wasActionTaken = true;
+      buttons = newOptions.buttons.map(button => (typeof button === 'string' ? {label: button} : button));
 
-    dialogWindow.setBounds({
-      width: Math.max(width, bounds.width, DIALOG_MIN_WIDTH),
-      height: Math.max(height + titleBarHeight, bounds.height, DIALOG_MIN_HEIGHT)
-    });
-  };
+      const cancelButton = buttons.findIndex(({label}) => label === 'Cancel');
 
-  const unsubscribe = ipc.answerRenderer(`dialog-action-${dialogWindow.id}`, async (index: number) => {
-    if (buttons[index]) {
-      if (buttons[index].action) {
+      const {width, height} = await callRenderer(dialogWindow, 'dialogWindow.data', {
+        cancelId: cancelButton > 0 ? cancelButton : undefined,
+        ...options,
+        ...newOptions,
+        buttons: buttons.map(({label, activeLabel}) => ({label, activeLabel})),
+      });
+
+      if (dialogWindow.isDestroyed()) {
+        return;
+      }
+
+      const bounds = dialogWindow.getBounds();
+      const titleBarHeight = dialogWindow.getSize()[1] - dialogWindow.getContentSize()[1];
+
+      dialogWindow.setBounds({
+        width: Math.max(width, bounds.width, DIALOG_MIN_WIDTH),
+        height: Math.max(height + titleBarHeight, bounds.height, DIALOG_MIN_HEIGHT),
+      });
+    };
+
+    actionHandlers.set(dialogWindow, async (index: number) => {
+      const button = buttons[index];
+
+      if (!button) {
+        cleanup();
+        return;
+      }
+
+      if (button.action) {
         wasActionTaken = false;
-        await buttons[index].action(cleanup, updateUi);
+        await button.action(cleanup, updateUi);
 
         if (!wasActionTaken) {
           cleanup(index);
@@ -77,24 +108,31 @@ const showDialog = async (options: DialogOptions) => new Promise<number | void>(
       } else {
         cleanup(index);
       }
-    } else {
+    });
+
+    // Closed with the title bar button
+    dialogWindow.once('closed', () => {
       cleanup();
-    }
+    });
+
+    (async () => {
+      try {
+        // The preload holds the request until the page has registered its handler
+        await Promise.race([updateUi(options), whenWindowReady(dialogWindow)]);
+      } catch {}
+
+      if (dialogWindow.isDestroyed()) {
+        return;
+      }
+
+      dialogWindow.center();
+      dialogWindow.show();
+    })();
   });
 
-  const cleanup = (value?: number) => {
-    wasActionTaken = true;
-    unsubscribe();
-    dialogWindow.close();
-    resolve(value);
-  };
-
-  dialogWindow.webContents.on('did-finish-load', async () => {
-    await updateUi(options);
-    dialogWindow.show();
-  });
-});
+const performAction = async (window: BrowserWindow, index: number) => actionHandlers.get(window)?.(index);
 
 windowManager.setDialog({
-  open: showDialog
+  open: showDialog,
+  performAction,
 });

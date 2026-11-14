@@ -1,20 +1,29 @@
+import {setTimeout as delay} from 'node:timers/promises';
 
-import {windowManager} from './manager';
-import {BrowserWindow, systemPreferences, dialog, screen, Display, app} from 'electron';
-import delay from 'delay';
+import {systemPreferences, dialog, screen, app, type BrowserWindow, type Display} from 'electron';
 
+import type {CropperDisplay} from '../common/bridge';
 import {settings} from '../common/settings';
-import {hasMicrophoneAccess, ensureMicrophonePermissions, openSystemPreferences, ensureScreenCapturePermissions} from '../common/system-permissions';
-import {loadRoute} from '../utils/routes';
-import {MacWindow} from '../utils/windows';
+import {
+  hasMicrophoneAccess,
+  ensureMicrophonePermissions,
+  openSystemPreferences,
+  ensureScreenCapturePermissions,
+} from '../common/system-permissions';
+import {sendEvent} from '../utils/ipc';
+import {activateWindow, type MacWindow} from '../utils/windows';
+import {createWindow} from './create-window';
+import {windowManager} from './manager';
 
 const croppers = new Map<number, BrowserWindow>();
 let notificationId: number | undefined;
 let isOpen = false;
+// While another application is being brought forward for "select app", losing focus is expected
+let isSelectingApp = false;
 
 const closeAllCroppers = () => {
-  screen.removeAllListeners('display-removed');
-  screen.removeAllListeners('display-added');
+  screen.removeListener('display-removed', onDisplayRemoved);
+  screen.removeListener('display-added', onDisplayAdded);
 
   for (const [id, cropper] of croppers) {
     cropper.destroy();
@@ -22,61 +31,72 @@ const closeAllCroppers = () => {
   }
 
   isOpen = false;
+  isSelectingApp = false;
 
-  if (notificationId !== undefined) {
-    systemPreferences.unsubscribeWorkspaceNotification(notificationId);
-    notificationId = undefined;
+  if (notificationId === undefined) {
+    return;
   }
+
+  systemPreferences.unsubscribeWorkspaceNotification(notificationId);
+  notificationId = undefined;
 };
 
 const openCropper = (display: Display, activeDisplayId?: number) => {
   const {id, bounds} = display;
   const {x, y, width, height} = bounds;
+  const isActive = activeDisplayId === id;
 
-  const cropper = new BrowserWindow({
+  const displayInfo: CropperDisplay = {
+    isActive,
+    id,
     x,
     y,
     width,
     height,
-    hasShadow: false,
-    enableLargerThanScreen: true,
-    resizable: false,
-    movable: false,
-    frame: false,
-    transparent: true,
-    show: false,
-    webPreferences: {
-      nodeIntegration: true,
-      enableRemoteModule: true,
-      contextIsolation: false
+  };
+
+  if (isActive) {
+    const savedCropper = settings.get('cropper');
+
+    if (savedCropper.displayId === id) {
+      displayInfo.cropper = savedCropper;
     }
-  });
+  }
 
-  loadRoute(cropper, 'cropper');
-
-  cropper.setAlwaysOnTop(true, 'screen-saver', 1);
-
-  cropper.webContents.on('did-finish-load', () => {
-    const isActive = activeDisplayId === id;
-    const displayInfo = {
-      isActive,
-      id,
+  const cropper = createWindow(
+    'cropper',
+    {
       x,
       y,
       width,
-      height
-    };
+      height,
+      hasShadow: false,
+      enableLargerThanScreen: true,
+      resizable: false,
+      movable: false,
+      frame: false,
+      transparent: true,
+      webPreferences: {
+        // The overlay has to keep tracking the cursor while another application is focused
+        backgroundThrottling: false,
+      },
+    },
+    {
+      // The page reads this with `kap.cropper.getDisplay()` (was the `display` message)
+      args: displayInfo,
+    },
+  );
 
-    if (isActive) {
-      const savedCropper = settings.get('cropper', {});
-      // @ts-expect-error
-      if (savedCropper.displayId === id) {
-        // @ts-expect-error
-        displayInfo.cropper = savedCropper;
-      }
+  cropper.setAlwaysOnTop(true, 'screen-saver', 1);
+
+  cropper.on('focus', () => {
+    sendEvent(cropper, 'cropper.active', true);
+  });
+
+  cropper.on('blur', () => {
+    if (!isSelectingApp) {
+      sendEvent(cropper, 'cropper.active', false);
     }
-
-    cropper.webContents.send('display', displayInfo);
   });
 
   cropper.on('closed', closeAllCroppers);
@@ -84,27 +104,49 @@ const openCropper = (display: Display, activeDisplayId?: number) => {
   return cropper;
 };
 
+const onDisplayRemoved = (_: unknown, oldDisplay: Display) => {
+  const {id} = oldDisplay;
+  const cropper = croppers.get(id);
+
+  if (!cropper) {
+    return;
+  }
+
+  const wasFocused = cropper.isFocused();
+
+  cropper.removeListener('closed', closeAllCroppers);
+  cropper.destroy();
+  croppers.delete(id);
+
+  if (wasFocused) {
+    const activeDisplayId = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
+    croppers.get(activeDisplayId)?.focus();
+  }
+};
+
+const onDisplayAdded = (_: unknown, newDisplay: Display) => {
+  const cropper = openCropper(newDisplay);
+  cropper.showInactive();
+};
+
 const openCropperWindow = async () => {
   closeAllCroppers();
-  if (windowManager.editor?.areAnyBlocking()) {
+  if (windowManager.editor?.areAnyBlocking() || !(await ensureScreenCapturePermissions())) {
     return;
   }
 
-  if (!ensureScreenCapturePermissions()) {
-    return;
-  }
+  const isRecordAudio = settings.get('recordAudio');
 
-  const recordAudio = settings.get('recordAudio');
-
-  if (recordAudio && !hasMicrophoneAccess()) {
-    const granted = await ensureMicrophonePermissions(async () => {
+  if (isRecordAudio && !hasMicrophoneAccess()) {
+    const isGranted = await ensureMicrophonePermissions(async () => {
       const {response} = await dialog.showMessageBox({
         type: 'warning',
-        buttons: ['Open System Preferences', 'Continue'],
+        buttons: ['Open System Settings', 'Continue'],
         defaultId: 1,
         message: 'Kap cannot access the microphone.',
-        detail: 'Audio recording is enabled but Kap does not have access to the microphone. Continue without audio or grant Kap access to the microphone the System Preferences.',
-        cancelId: 2
+        detail:
+          'Audio recording is enabled but Kap does not have access to the microphone. Continue without audio or grant Kap access to the microphone in System Settings.',
+        cancelId: 2,
       });
 
       if (response === 0) {
@@ -120,9 +162,14 @@ const openCropperWindow = async () => {
       return false;
     });
 
-    if (!granted) {
+    if (!isGranted) {
       return;
     }
+  }
+
+  // Another call may have opened the croppers while we were waiting for a permission dialog
+  if (isOpen) {
+    return;
   }
 
   isOpen = true;
@@ -134,75 +181,65 @@ const openCropperWindow = async () => {
     openCropper(display, activeDisplayId);
   }
 
+  // The windows are transparent and the page paints nothing until it has mounted, so they can be
+  // shown right away: waiting for the page would only delay the moment the overlay takes input.
   for (const cropper of croppers.values()) {
     cropper.showInactive();
   }
 
   croppers.get(activeDisplayId)?.focus();
 
-  // Electron typing issue, this should be marked as returning a number
-  notificationId = (systemPreferences as any).subscribeWorkspaceNotification('NSWorkspaceActiveSpaceDidChangeNotification', () => {
-    closeAllCroppers();
-  });
+  notificationId = systemPreferences.subscribeWorkspaceNotification(
+    'NSWorkspaceActiveSpaceDidChangeNotification',
+    () => {
+      closeAllCroppers();
+    },
+  );
 
-  screen.on('display-removed', (_, oldDisplay) => {
-    const {id} = oldDisplay;
-    const cropper = croppers.get(id);
-
-    if (!cropper) {
-      return;
-    }
-
-    const wasFocused = cropper.isFocused();
-
-    cropper.removeAllListeners('closed');
-    cropper.destroy();
-    croppers.delete(id);
-
-    if (wasFocused) {
-      const activeDisplayId = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
-      if (croppers.has(activeDisplayId)) {
-        croppers.get(activeDisplayId)?.focus();
-      }
-    }
-  });
-
-  screen.on('display-added', (_, newDisplay) => {
-    const cropper = openCropper(newDisplay);
-    cropper.showInactive();
-  });
+  screen.on('display-removed', onDisplayRemoved);
+  screen.on('display-added', onDisplayAdded);
 };
 
-const preventDefault = (event: any) => event.preventDefault();
+const selectApp = async (window: MacWindow) => {
+  isSelectingApp = true;
 
-const selectApp = async (window: MacWindow, activateWindow: (ownerName: string) => Promise<void>) => {
-  for (const cropper of croppers.values()) {
-    cropper.prependListener('blur', preventDefault);
-  }
+  try {
+    await activateWindow(window);
+  } catch {}
 
-  await activateWindow(window.ownerName);
+  const {
+    ownerName,
+    bounds: {x, y, width, height},
+  } = window;
 
-  const {x, y, width, height, ownerName} = window;
-
-  const display = screen.getDisplayMatching({x, y, width, height});
-  const {id, bounds: {x: screenX, y: screenY}} = display;
+  const display = screen.getDisplayMatching({
+    x,
+    y,
+    width,
+    height,
+  });
+  const {
+    id,
+    bounds: {x: screenX, y: screenY},
+  } = display;
 
   // For some reason this happened a bit too early without the timeout
   await delay(300);
 
+  isSelectingApp = false;
+
   for (const cropper of croppers.values()) {
-    cropper.removeListener('blur', preventDefault);
-    cropper.webContents.send('blur');
+    sendEvent(cropper, 'cropper.active', false);
   }
 
   croppers.get(id)?.focus();
 
-  croppers.get(id)?.webContents.send('select-app', {
+  sendEvent(croppers.get(id), 'cropper.selectApp', {
     ownerName,
     x: x - screenX,
     y: y - screenY,
     width,
-    height
+    height,
   });
 };
 
@@ -221,7 +258,7 @@ const disableCroppers = () => {
 
 const setRecordingCroppers = () => {
   for (const cropper of croppers.values()) {
-    cropper.webContents.send('start-recording');
+    sendEvent(cropper, 'cropper.startRecording');
   }
 };
 
@@ -229,17 +266,11 @@ const isCropperOpen = () => isOpen;
 
 app.on('before-quit', closeAllCroppers);
 
-app.on('browser-window-created', () => {
-  if (!isCropperOpen()) {
-    app.dock.show();
-  }
-});
-
 windowManager.setCropper({
   open: openCropperWindow,
   close: closeAllCroppers,
   selectApp,
   setRecording: setRecordingCroppers,
   isOpen: isCropperOpen,
-  disable: disableCroppers
+  disable: disableCroppers,
 });

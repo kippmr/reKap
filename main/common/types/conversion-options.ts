@@ -1,4 +1,4 @@
-import {App, Format} from './base';
+import {type App, type Format} from './base';
 
 export type CreateExportOptions = {
   filePath: string;
@@ -33,5 +33,5 @@ export enum ExportStatus {
   inProgress = 'inProgress',
   failed = 'failed',
   canceled = 'canceled',
-  completed = 'completed'
+  completed = 'completed',
 }

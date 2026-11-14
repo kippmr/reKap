@@ -18,11 +18,7 @@ const openExportsWindow = async () => {
       frame: false,
       transparent: true,
       vibrancy: 'window',
-      webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false
-      },
-      route: 'exports'
+      route: 'exports',
     });
 
     const exportsWindow = exportsKapWindow.browserWindow;
@@ -44,5 +40,5 @@ const getExportsWindow = () => exportsKapWindow?.browserWindow;
 
 windowManager.setExports({
   open: openExportsWindow,
-  get: getExportsWindow
+  get: getExportsWindow,
 });

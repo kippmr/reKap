@@ -1,4 +1,9 @@
-import {Rectangle} from 'electron';
+export type Rectangle = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 export enum Format {
   gif = 'gif',
@@ -6,37 +11,46 @@ export enum Format {
   mp4 = 'mp4',
   webm = 'webm',
   apng = 'apng',
-  av1 = 'av1'
+  av1 = 'av1',
 }
 
 export enum Encoding {
   h264 = 'h264',
   hevc = 'hevc',
-  // eslint-disable-next-line unicorn/prevent-abbreviations
+
   proRes422 = 'proRes422',
-  // eslint-disable-next-line unicorn/prevent-abbreviations
-  proRes4444 = 'proRes4444'
+
+  proRes4444 = 'proRes4444',
 }
 
 export type App = {
   url: string;
   isDefault: boolean;
+  // PNG data URL
   icon: string;
   name: string;
 };
 
-export interface ApertureOptions {
+// Options a recording was started with. All rectangles are in points with a
+// top-left origin, relative to the display being recorded.
+export type RecordingOptions = {
   fps: number;
   cropArea: Rectangle;
   showCursor: boolean;
   highlightClicks: boolean;
   screenId: number;
   audioDeviceId?: string;
+  recordSystemAudio?: boolean;
   videoCodec?: Encoding;
-}
+};
 
-export interface StartRecordingOptions {
+/**
+@deprecated Use `RecordingOptions`. Kept so plugins typed against the old name keep compiling.
+*/
+export type ApertureOptions = RecordingOptions;
+
+export type StartRecordingOptions = {
   cropperBounds: Rectangle;
-  screenBounds: Rectangle;
+  screenBounds: {width: number; height: number};
   displayId: number;
-}
+};

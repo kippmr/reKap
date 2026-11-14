@@ -1,14 +1,53 @@
-import {app, BrowserWindow} from 'electron';
-import {is} from 'electron-util';
+import path from 'node:path';
+import process from 'node:process';
 
-export const loadRoute = (window: BrowserWindow, routeName: string, {openDevTools}: {openDevTools?: boolean} = {}) => {
-  if (is.development) {
-    window.loadURL(`http://localhost:8000/${routeName}`);
+import {app, type BrowserWindow} from 'electron';
+
+export const isDevelopment = !app.isPackaged;
+
+// Set by scripts/develop.mjs to the Vite dev server. Without it, the build in renderer/out
+// is served through the `kap://app/` protocol (see ./protocol.ts).
+const rendererDevelopmentUrl = process.env.KAP_RENDERER_URL?.replace(/\/+$/, '');
+
+export const RENDERER_SCHEME = 'kap';
+export const RENDERER_HOST = 'app';
+
+export const rendererOrigin = rendererDevelopmentUrl
+  ? new URL(rendererDevelopmentUrl).origin
+  : `${RENDERER_SCHEME}://${RENDERER_HOST}`;
+
+export const getRouteUrl = (routeName: string) => `${rendererDevelopmentUrl ?? rendererOrigin}/${routeName}/`;
+
+export const isRendererUrl = (url: string | undefined) => {
+  if (!url) {
+    return false;
+  }
+
+  try {
+    const {protocol, host, origin} = new URL(url);
+
+    // Custom schemes report an opaque origin, so compare scheme and host for the `kap:` case
+    return rendererDevelopmentUrl
+      ? origin === rendererOrigin
+      : protocol === `${RENDERER_SCHEME}:` && host === RENDERER_HOST;
+  } catch {
+    return false;
+  }
+};
+
+// `__dirname` is not usable here: it points to dist-js/ in the bundle and to the source
+// directory under test, while `app.getAppPath()` is the app root (or app.asar) in both.
+export const getAppPath = (...segments: string[]) => path.join(app.getAppPath(), ...segments);
+
+export const preloadPath = () => getAppPath('dist-js', 'preload.cjs');
+
+export const staticPath = (...segments: string[]) => getAppPath('static', ...segments);
+
+export const loadRoute = (window: BrowserWindow, routeName: string) => {
+  // Failures (dev server not running, renderer not built) are reported through `did-fail-load`
+  window.loadURL(getRouteUrl(routeName)).catch(() => {});
+
+  if (process.env.KAP_DEVTOOLS) {
     window.webContents.openDevTools({mode: 'detach'});
-  } else {
-    window.loadFile(`${app.getAppPath()}/renderer/out/${routeName}.html`);
-    if (openDevTools) {
-      window.webContents.openDevTools({mode: 'detach'});
-    }
   }
 };

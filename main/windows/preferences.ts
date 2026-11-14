@@ -1,82 +1,79 @@
-import {BrowserWindow} from 'electron';
-import {promisify} from 'util';
-import pEvent from 'p-event';
+import type {BrowserWindow} from 'electron';
 
-import {ipcMain as ipc} from 'electron-better-ipc';
-import {loadRoute} from '../utils/routes';
-import {track} from '../common/analytics';
+import type {PreferencesOptions} from '../common/bridge';
+import {sendEvent, whenWindowReady} from '../utils/ipc';
+import {createWindow} from './create-window';
 import {windowManager} from './manager';
 
 let prefsWindow: BrowserWindow | undefined;
+let readyPromise: Promise<void> | undefined;
 
-export type PreferencesWindowOptions = any;
+export type PreferencesWindowOptions = PreferencesOptions;
 
 const openPrefsWindow = async (options?: PreferencesWindowOptions) => {
-  track('preferences/opened');
   windowManager.cropper?.close();
 
   if (prefsWindow) {
     if (options) {
-      ipc.callRenderer(prefsWindow, 'options', options);
+      sendEvent(prefsWindow, 'preferences.options', options);
     }
 
-    prefsWindow.show();
+    await readyPromise;
+    prefsWindow?.show();
     return prefsWindow;
   }
 
-  prefsWindow = new BrowserWindow({
-    title: 'Preferences',
-    width: 480,
-    height: 480,
-    resizable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    titleBarStyle: 'hiddenInset',
-    show: false,
-    frame: false,
-    transparent: true,
-    vibrancy: 'window',
-    webPreferences: {
-      nodeIntegration: true,
-      enableRemoteModule: true,
-      contextIsolation: false
-    }
-  });
+  const window = createWindow(
+    'preferences',
+    {
+      title: 'Preferences',
+      width: 480,
+      height: 480,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      titleBarStyle: 'hiddenInset',
+      frame: false,
+      transparent: true,
+      vibrancy: 'window',
+    },
+    {
+      // The page reads this with `kap.preferences.getInitialOptions()`
+      args: options,
+    },
+  );
+
+  prefsWindow = window;
 
   const titlebarHeight = 85;
-  prefsWindow.setSheetOffset(titlebarHeight);
+  window.setSheetOffset(titlebarHeight);
 
-  prefsWindow.on('close', () => {
+  window.on('close', () => {
+    if (prefsWindow !== window) {
+      return;
+    }
+
     prefsWindow = undefined;
+    readyPromise = undefined;
   });
 
-  loadRoute(prefsWindow, 'preferences');
+  // The page calls `kap.window.ready()` once it has mounted and its transitions have ended
+  readyPromise = whenWindowReady(window);
+  await readyPromise;
 
-  await pEvent(prefsWindow.webContents, 'did-finish-load');
-
-  if (options) {
-    ipc.callRenderer(prefsWindow, 'options', options);
+  if (!window.isDestroyed()) {
+    window.show();
   }
 
-  ipc.callRenderer(prefsWindow, 'mount');
-
-  // @ts-expect-error
-  await promisify(ipc.answerRenderer)('preferences-ready');
-
-  prefsWindow.show();
-  return prefsWindow;
+  return window;
 };
 
 const closePrefsWindow = () => {
-  if (prefsWindow) {
-    prefsWindow.close();
-  }
+  prefsWindow?.close();
 };
-
-ipc.answerRenderer('open-preferences', openPrefsWindow);
 
 windowManager.setPreferences({
   open: openPrefsWindow,
-  close: closePrefsWindow
+  close: closePrefsWindow,
 });
