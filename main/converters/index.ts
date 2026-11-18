@@ -1,31 +1,37 @@
-import path from 'path';
-import tempy from 'tempy';
-import {Encoding, Format} from '../common/types';
-import {track} from '../common/analytics';
-import h264Converters, {crop as h264Crop} from './h264';
-import {ConvertOptions} from './utils';
+import path from 'node:path';
+
+import type {Except} from 'type-fest';
+
 import {getFormatExtension} from '../common/constants';
-import PCancelable, {OnCancelFunction} from 'p-cancelable';
-import {convert} from './process';
+import {settings} from '../common/settings';
+import {Encoding, type Format} from '../common/types';
 import {plugins} from '../plugins';
 import {EditServiceContext} from '../plugins/service-context';
-import {settings} from '../common/settings';
-import {Except} from 'type-fest';
+import {cancelable, type CancelablePromise, throwIfCanceled} from '../utils/cancelable';
+import {temporaryDirectory, temporaryFile} from '../utils/temp';
+import formatConverters, {crop} from './formats';
+import {convert} from './process';
+import {type ConvertOptions} from './utils';
 
+// Ffmpeg decodes all the encodings a recording can have, so they share the same
+// converters. The encoding only decides whether the video stream can be copied as is.
 const converters = new Map([
-  [Encoding.h264, h264Converters]
+  [Encoding.h264, formatConverters],
+  [Encoding.hevc, formatConverters],
+  [Encoding.proRes422, formatConverters],
+  [Encoding.proRes4444, formatConverters],
 ]);
 
-const croppingHandlers = new Map([
-  [Encoding.h264, h264Crop]
-]);
+type Converter = (options: ConvertOptions, signal: AbortSignal) => Promise<string>;
 
-// eslint-disable-next-line @typescript-eslint/promise-function-async
+/**
+Converts a recording. The returned promise has a `.cancel()` method: it kills the running process (ffmpeg, gifsicle), and the promise rejects with a `CancelError` (`error.isCanceled`).
+*/
 export const convertTo = (
   format: Format,
   options: Except<ConvertOptions, 'outputPath'> & {defaultFileName: string},
-  encoding: Encoding = Encoding.h264
-) => {
+  encoding: Encoding = Encoding.h264,
+): CancelablePromise<string> => {
   if (!converters.has(encoding)) {
     throw new Error(`Unsupported encoding: ${encoding}`);
   }
@@ -36,147 +42,129 @@ export const convertTo = (
     throw new Error(`Unsupported file format for ${encoding}: ${format}`);
   }
 
-  track(`file/export/encoding/${encoding}`);
-  track(`file/export/format/${format}`);
-
   const conversionOptions = {
-    outputPath: path.join(tempy.directory(), `${options.defaultFileName}.${getFormatExtension(format)}`),
-    ...options
+    outputPath: path.join(temporaryDirectory(), `${options.defaultFileName}.${getFormatExtension(format)}`),
+    ...options,
   };
 
-  if (options.editService) {
-    const croppingHandler = croppingHandlers.get(encoding);
-
-    if (!croppingHandler) {
-      throw new Error(`Unsupported encoding: ${encoding}`);
-    }
-
-    return convertWithEditPlugin({...conversionOptions, format, croppingHandler, converter});
-  }
-
-  return converter(conversionOptions);
+  return cancelable(async signal =>
+    options.editService
+      ? convertWithEditPlugin(
+          {
+            ...conversionOptions,
+            format,
+            croppingHandler: crop,
+            converter,
+          },
+          signal,
+        )
+      : converter(conversionOptions, signal),
+  );
 };
 
-const convertWithEditPlugin = PCancelable.fn(
-  async (
-    options: ConvertOptions & {
-      format: Format;
-      converter: (options: ConvertOptions) => PCancelable<string>;
-      croppingHandler: (options: ConvertOptions) => PCancelable<string>;
-    },
-    onCancel: OnCancelFunction
-  ) => {
-    let croppedPath: string;
-    let isCanceled = false;
+const convertWithEditPlugin = async (
+  options: ConvertOptions & {
+    format: Format;
+    converter: Converter;
+    croppingHandler: Converter;
+  },
+  signal: AbortSignal,
+) => {
+  let croppedPath = options.inputPath;
+  const duration = options.endTime - options.startTime;
 
-    if (options.shouldCrop) {
-      croppedPath = tempy.file({extension: path.extname(options.inputPath)});
+  if (options.shouldCrop) {
+    options.onProgress('Cropping', 0);
 
-      options.onProgress('Cropping', 0);
-
-      const cropProcess = options.croppingHandler({
+    // Resolves with the input itself when it already has the right size and duration, and
+    // otherwise trims/resizes it without visible quality loss (it is re-encoded again below)
+    croppedPath = await options.croppingHandler(
+      {
         ...options,
-        outputPath: croppedPath
-      });
-
-      onCancel(() => {
-        isCanceled = true;
-        cropProcess.cancel();
-      });
-
-      await cropProcess;
-
-      if (isCanceled) {
-        return '';
-      }
-    } else {
-      croppedPath = options.inputPath;
-    }
-
-    // eslint-disable-next-line @typescript-eslint/promise-function-async
-    const convertFunction = (args: string[], text = 'Converting') => new PCancelable<void>(async (resolve, reject, onCancel) => {
-      try {
-        const process = convert(
-          '', {
-            shouldTrack: false,
-            startTime: options.startTime,
-            endTime: options.endTime,
-            onProgress: (progress, estimate) => {
-              options.onProgress(text, progress, estimate);
-            }
-          }, args
-        );
-
-        onCancel(() => {
-          process.cancel();
-        });
-        await process;
-        resolve();
-      } catch (error) {
-        reject(error);
-      }
-    });
-
-    const editPath = tempy.file({extension: path.extname(croppedPath)});
-
-    const editPlugin = plugins.editPlugins.find(plugin => {
-      return plugin.name === options.editService?.pluginName;
-    });
-
-    const editService = editPlugin?.editServices.find(service => {
-      return service.title === options.editService?.serviceTitle;
-    });
-
-    if (!editService || !editPlugin) {
-      throw new Error(`Edit service ${options.editService?.serviceTitle} not found`);
-    }
-
-    const editProcess = editService.action(
-      new EditServiceContext({
-        plugin: editPlugin,
-        onCancel: options.onCancel,
-        onProgress: options.onProgress,
-        convert: convertFunction,
-        inputPath: croppedPath,
-        outputPath: editPath,
-        exportOptions: {
-          width: options.width,
-          height: options.height,
-          format: options.format,
-          fps: options.fps,
-          duration: options.endTime - options.startTime,
-          isMuted: options.shouldMute,
-          loop: settings.get('loopExports')
-        }
-      })
+        outputPath: temporaryFile({extension: path.extname(options.inputPath).slice(1)}),
+      },
+      signal,
     );
 
-    onCancel(() => {
-      isCanceled = true;
-      // @ts-expect-error
-      if (editProcess.cancel && typeof editProcess.cancel === 'function') {
-        (editProcess as PCancelable<void>).cancel();
-      }
-    });
+    throwIfCanceled(signal);
+  }
 
-    await editProcess;
+  // Handed to the plugin as `context.convert()`. Plugins can call `.cancel()` on the result, and it is
+  // canceled along with the conversion.
+  const convertFunction = (arguments_: string[], text = 'Converting') =>
+    cancelable(async processSignal => {
+      await convert(
+        '',
+        {
+          startTime: 0,
+          endTime: duration,
+          onProgress(progress, estimate) {
+            options.onProgress(text, progress, estimate);
+          },
+          signal: processSignal,
+        },
+        arguments_,
+      );
+    }, signal);
 
-    if (isCanceled) {
-      return '';
+  const editPath = temporaryFile({extension: path.extname(croppedPath).slice(1)});
+
+  const editPlugin = plugins.editPlugins.find(plugin => plugin.name === options.editService?.pluginName);
+
+  const editService = editPlugin?.editServices.find(service => service.title === options.editService?.serviceTitle);
+
+  if (!editService || !editPlugin) {
+    throw new Error(`Edit service ${options.editService?.serviceTitle} not found`);
+  }
+
+  const editProcess = editService.action(
+    new EditServiceContext({
+      plugin: editPlugin,
+      onCancel: options.onCancel,
+      onProgress: options.onProgress,
+      convert: convertFunction,
+      inputPath: croppedPath,
+      outputPath: editPath,
+      exportOptions: {
+        width: options.width,
+        height: options.height,
+        format: options.format,
+        fps: options.fps,
+        duration,
+        isMuted: options.shouldMute,
+        loop: settings.get('loopExports'),
+      },
+    }),
+  );
+
+  const cancelEditProcess = () => {
+    // Edit services can return a cancelable promise
+    if ('cancel' in editProcess && typeof editProcess.cancel === 'function') {
+      editProcess.cancel();
     }
+  };
 
-    track(`plugins/used/edit/${options.editService?.pluginName}`);
+  signal.addEventListener('abort', cancelEditProcess, {once: true});
 
-    const conversionProcess = options.converter({
+  try {
+    await editProcess;
+  } finally {
+    signal.removeEventListener('abort', cancelEditProcess);
+  }
+
+  throwIfCanceled(signal);
+
+  // The edited video is already trimmed and resized. It is an intermediate file, so
+  // it is always encoded with the export settings instead of being copied as is.
+  return options.converter(
+    {
       ...options,
       shouldCrop: false,
-      inputPath: editPath
-    });
-
-    onCancel(() => {
-      conversionProcess.cancel();
-    });
-
-    return conversionProcess;
-  }
-);
+      startTime: 0,
+      endTime: duration,
+      disableStreamCopy: true,
+      inputPath: editPath,
+    },
+    signal,
+  );
+};

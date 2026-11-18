@@ -1,7 +1,6 @@
-import moment from 'moment';
 import prettyMilliseconds from 'pretty-ms';
 
-export interface ConvertOptions {
+export type ConvertOptions = {
   inputPath: string;
   outputPath: string;
   shouldCrop: boolean;
@@ -17,20 +16,43 @@ export interface ConvertOptions {
     pluginName: string;
     serviceTitle: string;
   };
-}
+  // Always re-encode, even when the input could be stream-copied into the output container.
+  // Used when the input is an intermediate file (edit plugins) instead of the original recording.
+  disableStreamCopy?: boolean;
+};
 
 export const makeEven = (number: number) => 2 * Math.round(number / 2);
 
-export const areDimensionsEven = ({width, height}: {width: number; height: number}) => width % 2 === 0 && height % 2 === 0;
+export const areDimensionsEven = ({width, height}: {width: number; height: number}) =>
+  width % 2 === 0 && height % 2 === 0;
+
+// Formats a number of seconds for ffmpeg without floating point noise (`13.500000000000002`)
+export const formatSeconds = (seconds: number) => (Math.round(Math.max(seconds, 0) * 1000) / 1000).toString();
+
+const parseTimestampMs = (timestamp: string) => {
+  const [hours = 0, minutes = 0, seconds = 0] = timestamp.split(':').map(part => Number.parseFloat(part));
+  return (hours * 60 * 60 + minutes * 60 + seconds) * 1000;
+};
+
+const lastMatch = (regex: RegExp, text: string) => {
+  let result: string | undefined;
+
+  for (const match of text.matchAll(regex)) {
+    result = match[1];
+  }
+
+  return result;
+};
 
 export const extractProgressFromStderr = (stderr: string, conversionStartTime: number, durationMs: number) => {
   const conversionDuration = Date.now() - conversionStartTime;
   const data = stderr.trim();
 
-  const speed = Number.parseFloat(/speed=\s*(-?\d+(,\d+)*(\.\d+(e\d+)?)?)/gm.exec(data)?.[1] ?? '0');
-  const processedMs = moment.duration(/time=\s*(\d\d:\d\d:\d\d.\d\d)/gm.exec(data)?.[1] ?? 0).asMilliseconds();
+  // A chunk can contain multiple status lines, the last one is the most recent
+  const speed = Number.parseFloat(lastMatch(/speed=\s*(-?\d+(?:,\d+)*(?:\.\d+)?(?:e[+-]?\d+)?)/g, data) ?? '0');
+  const processedMs = parseTimestampMs(lastMatch(/time=\s*(\d+:\d\d:\d\d(?:\.\d+)?)/g, data) ?? '0');
 
-  if (speed > 0) {
+  if (speed > 0 && durationMs > 0) {
     const progress = processedMs / durationMs;
 
     // Wait 2 seconds in the conversion for speed to be stable
@@ -40,7 +62,7 @@ export const extractProgressFromStderr = (stderr: string, conversionStartTime: n
 
       return {
         progress,
-        estimate: prettyMilliseconds(Math.max(msRemaining, 1000), {compact: true})
+        estimate: prettyMilliseconds(Math.max(msRemaining, 1000), {compact: true}),
       };
     }
 
@@ -50,22 +72,21 @@ export const extractProgressFromStderr = (stderr: string, conversionStartTime: n
   return undefined;
 };
 
-type ArgType = string[] | string | {args: string[]; if: boolean};
+type ArgumentType = string[] | string | {args: string[]; if: boolean};
 
 // Resolve conditional args
 //
 // conditionalArgs(['default', 'args'], {args: ['ignore', 'these'], if: false});
 // => ['default', 'args']
-export const conditionalArgs = (...args: ArgType[]): string[] => {
-  return args.flatMap(arg => {
-    if (typeof arg === 'string') {
-      return [arg];
+export const conditionalArgs = (...arguments_: ArgumentType[]): string[] =>
+  arguments_.flatMap(argument => {
+    if (typeof argument === 'string') {
+      return [argument];
     }
 
-    if (Array.isArray(arg)) {
-      return arg;
+    if (Array.isArray(argument)) {
+      return argument;
     }
 
-    return arg.if ? arg.args : [];
+    return argument.if ? argument.args : [];
   });
-};

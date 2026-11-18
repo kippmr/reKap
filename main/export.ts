@@ -1,32 +1,40 @@
-import {ipcMain, dialog, app} from 'electron';
-import {EventEmitter} from 'events';
-import PCancelable, {CancelError, OnCancelFunction} from 'p-cancelable';
+import {EventEmitter} from 'node:events';
+import path from 'node:path';
+
+import {dialog, app, type BrowserWindow, type WebContents} from 'electron';
+
+import {type ConversionOptions, type ExportState, ExportStatus, Format, type CreateExportOptions} from './common/types';
 import Conversion from './conversion';
-import {InstalledPlugin} from './plugins/plugin';
-import {ShareService} from './plugins/service';
-import {ShareServiceContext} from './plugins/service-context';
-import {prettifyFormat} from './utils/formats';
-import {ipcMain as ipc} from 'electron-better-ipc';
 import {setExportMenuItemState} from './menus/utils';
-import {Video} from './video';
-import {ConversionOptions, ExportState, ExportStatus, Format, CreateExportOptions} from './common/types';
-import {showError} from './utils/errors';
-import TypedEventEmitter from 'typed-emitter';
 import {plugins} from './plugins';
 import {askForTargetFilePath} from './plugins/built-in/save-file-plugin';
-import path from 'path';
-import {ensureDockIsShowingSync} from './utils/dock';
+import {type InstalledPlugin} from './plugins/plugin';
+import {type ServiceActionResult, type ShareService} from './plugins/service';
+import {ShareServiceContext} from './plugins/service-context';
+import {isCancelError} from './utils/cancelable';
+import {showError} from './utils/errors';
+import {prettifyFormat} from './utils/formats';
+import {Video} from './video';
 import {windowManager} from './windows/manager';
 
-export interface ExportOptions {
+export type ExportOptions = {
   plugin: InstalledPlugin;
   service: ShareService;
   extras: Record<string, unknown>;
-}
+};
 
-export default class Export extends (EventEmitter as new () => TypedEventEmitter<ExportEvents>) {
+type ExportEvents = {
+  updated: [state: ExportState];
+};
+
+type ExportsEvents = {
+  added: [state: ExportState];
+  updated: [state: ExportState];
+};
+
+export default class Export extends EventEmitter<ExportEvents> {
   static exportsMap = new Map<string, Export>();
-  static events = new EventEmitter() as TypedEventEmitter<ExportsEvents>;
+  static events = new EventEmitter<ExportsEvents>();
 
   static get all() {
     return [...this.exportsMap.values()];
@@ -40,42 +48,19 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   private percentage = 0;
 
   private readonly context: ShareServiceContext;
-  private process?: PCancelable<void>;
+  // Aborted when the export is canceled. Every run (start, retry) gets its own.
+  private abortController?: AbortController;
   private areOutputActionsDisabled = false;
   private error?: Error;
   private readonly description: string;
-
-  private readonly _start = PCancelable.fn(async (onCancel: OnCancelFunction) => {
-    this.error = undefined;
-    this.text = 'Loading…';
-    const action = this.options.service.action(this.context) as any;
-
-    onCancel(() => {
-      if (action.cancel && typeof action.cancel === 'function') {
-        action.cancel();
-      }
-
-      this.context.isCanceled = true;
-    });
-
-    try {
-      await action;
-      this.status = ExportStatus.completed;
-      this.text = 'Export completed';
-      this.emit('updated', this.data);
-    } catch (error) {
-      this.captureError(error as any);
-    }
-  });
 
   constructor(
     public readonly video: Video,
     private readonly format: Format,
     private readonly conversionOptions: ConversionOptions,
     private readonly options: ExportOptions,
-    private readonly title: string = video.title
+    private readonly title: string = video.title,
   ) {
-    // eslint-disable-next-line constructor-super
     super();
     Export.addExport(this);
     video.generatePreviewImage();
@@ -89,7 +74,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
       defaultFileName: video.title,
       filePath: this.filePath,
       onProgress: this.onProgress,
-      onCancel: this.cancel
+      onCancel: this.cancel,
     });
 
     // Used for built-in plugins like save-to-disk
@@ -138,10 +123,10 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
       image: this.video.previewImage?.data,
       id: this.id,
       filePath: this.conversion?.convertedFilePath,
-      error: this.error,
+      error: this.error && {name: this.error.name, message: this.error.message, stack: this.error.stack},
       fileSize: this.conversion?.finalSize,
       disableOutputActions: this.areOutputActionsDisabled,
-      canPreviewExport: this.canPreviewExport
+      canPreviewExport: this.canPreviewExport,
     };
   }
 
@@ -159,11 +144,42 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   };
 
   start = async () => {
+    const abortController = new AbortController();
+    const {signal} = abortController;
+    this.abortController = abortController;
+
+    this.error = undefined;
+    this.text = 'Loading…';
+    this.context.isCanceled = false;
+
     try {
-      this.process = this._start();
-      await this.process;
+      const action: ServiceActionResult = this.options.service.action(this.context);
+
+      signal.addEventListener(
+        'abort',
+        () => {
+          // Share services can return a cancelable promise
+          if (typeof action.cancel === 'function') {
+            action.cancel();
+          }
+        },
+        {once: true},
+      );
+
+      await action;
+
+      // Once canceled, the export stays canceled whatever the outcome of the action is
+      if (signal.aborted) {
+        return;
+      }
+
+      this.status = ExportStatus.completed;
+      this.text = 'Export completed';
+      this.emit('updated', this.data);
     } catch (error) {
-      this.captureError(error as any);
+      if (!signal.aborted) {
+        this.captureError(error as Error);
+      }
     }
   };
 
@@ -178,11 +194,11 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   };
 
   cancel = () => {
-    this.process?.cancel();
-    this.conversion?.cancel();
     this.status = ExportStatus.canceled;
     this.text = 'Export canceled';
     this.context.isCanceled = true;
+    this.abortController?.abort();
+    this.conversion?.cancel();
     this.emit('updated', this.data);
   };
 
@@ -195,7 +211,7 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   };
 
   private readonly captureError = (error: Error, fromConversion = false) => {
-    if ((error as CancelError).isCanceled) {
+    if (isCancelError(error)) {
       this.text = 'Export canceled';
       this.status = ExportStatus.canceled;
     } else {
@@ -229,104 +245,89 @@ export default class Export extends (EventEmitter as new () => TypedEventEmitter
   };
 }
 
-interface ExportEvents {
-  updated: (state: ExportState) => void;
-}
+export const startExportDrag = async (sender: WebContents, id: string) => {
+  const exportInstance = Export.exportsMap.get(id);
+  const conversion = exportInstance?.conversion;
 
-interface ExportsEvents {
-  added: (state: ExportState) => void;
-  updated: (state: ExportState) => void;
-}
+  if (conversion && (await conversion.filePathExists()) && exportInstance?.status === ExportStatus.completed) {
+    const file = exportInstance.finalFilePath ?? conversion.convertedFilePath;
+
+    if (file && !sender.isDestroyed()) {
+      sender.startDrag({
+        file,
+        icon: await conversion.video.getDragIcon(conversion.options),
+      });
+    }
+  }
+};
+
+export const createExport = async (
+  {filePath, conversionOptions, format, plugins: pluginOptions}: CreateExportOptions,
+  window: BrowserWindow | undefined,
+) => {
+  const video = Video.fromId(filePath);
+  const extras: Record<string, any> = {
+    appUrl: pluginOptions.share.app?.url,
+  };
+
+  if (!video) {
+    return undefined;
+  }
+
+  if (pluginOptions.share.pluginName === '_saveToDisk') {
+    const targetFilePath = await askForTargetFilePath(window, format, video.title);
+
+    if (targetFilePath) {
+      extras.targetFilePath = targetFilePath;
+    } else {
+      return undefined;
+    }
+  }
+
+  const exportPlugin = plugins.sharePlugins.find(plugin => plugin.name === pluginOptions.share.pluginName);
+  const exportService = exportPlugin?.shareServices.find(service => service.title === pluginOptions.share.serviceTitle);
+
+  if (!exportPlugin || !exportService) {
+    return undefined;
+  }
+
+  const newExport = new Export(
+    video,
+    format,
+    conversionOptions,
+    {
+      plugin: exportPlugin,
+      service: exportService,
+      extras,
+    },
+    extras.targetFilePath && path.parse(extras.targetFilePath as string).name,
+  );
+
+  newExport.start();
+
+  return newExport.id;
+};
 
 export const setUpExportsListeners = () => {
-  ipcMain.on('drag-export', async (event: any, id: string) => {
-    const exportMap = Export.exportsMap.get(id);
-    const conversion = exportMap?.conversion;
-
-    if (conversion && (await conversion.filePathExists()) && exportMap?.status === ExportStatus.completed) {
-      event.sender.startDrag({
-        file: exportMap?.finalFilePath ?? conversion.convertedFilePath,
-        icon: await conversion.video.getDragIcon(conversion.options)
-      });
-    }
-  });
-
-  ipc.answerRenderer('create-export', async ({
-    filePath, conversionOptions, format, plugins: pluginOptions
-  }: CreateExportOptions, window) => {
-    const video = Video.fromId(filePath);
-    const extras: Record<string, any> = {
-      appUrl: pluginOptions.share.app?.url
-    };
-
-    if (!video) {
-      return;
-    }
-
-    if (pluginOptions.share.pluginName === '_saveToDisk') {
-      const targetFilePath = await askForTargetFilePath(
-        window,
-        format,
-        video.title
-      );
-
-      if (targetFilePath) {
-        extras.targetFilePath = targetFilePath;
-      } else {
-        return;
-      }
-    }
-
-    const exportPlugin = plugins.sharePlugins.find(plugin => {
-      return plugin.name === pluginOptions.share.pluginName;
-    });
-
-    const exportService = exportPlugin?.shareServices.find(service => {
-      return service.title === pluginOptions.share.serviceTitle;
-    });
-
-    if (!exportPlugin || !exportService) {
-      return;
-    }
-
-    const newExport = new Export(
-      video,
-      format,
-      conversionOptions,
-      {
-        plugin: exportPlugin,
-        service: exportService,
-        extras
-      },
-      extras.targetFilePath && path.parse(extras.targetFilePath).name
-    );
-
-    newExport.start();
-
-    return newExport.id;
-  });
-
   app.on('before-quit', event => {
-    if (Export.all.some(exp => exp.status === ExportStatus.inProgress)) {
-      windowManager.exports?.open();
+    if (Export.all.every(exp => exp.status !== ExportStatus.inProgress)) {
+      return;
+    }
 
-      ensureDockIsShowingSync(() => {
-        const buttonIndex = dialog.showMessageBoxSync({
-          type: 'question',
-          buttons: [
-            'Continue',
-            'Quit'
-          ],
-          defaultId: 0,
-          cancelId: 1,
-          message: 'Do you want to continue exporting?',
-          detail: 'Kap is currently exporting files. If you quit, the export task will be canceled.'
-        });
+    windowManager.exports?.open();
+    app.focus({steal: true});
 
-        if (buttonIndex === 0) {
-          event.preventDefault();
-        }
-      });
+    const buttonIndex = dialog.showMessageBoxSync({
+      type: 'question',
+      buttons: ['Continue', 'Quit'],
+      defaultId: 0,
+      cancelId: 1,
+      message: 'Do you want to continue exporting?',
+      detail: 'Kap is currently exporting files. If you quit, the export task will be canceled.',
+    });
+
+    if (buttonIndex === 0) {
+      event.preventDefault();
     }
   });
 };

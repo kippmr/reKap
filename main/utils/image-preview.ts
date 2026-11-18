@@ -1,57 +1,46 @@
-/* eslint-disable array-element-newline */
+import fs from 'node:fs';
 
 import {BrowserWindow, dialog} from 'electron';
-import execa from 'execa';
-import tempy from 'tempy';
-import {promisify} from 'util';
+
 import type {Video} from '../video';
+import {runJson} from './helper';
+import {temporaryFile} from './temp';
 import {generateTimestampedName} from './timestamped-name';
-import ffmpegPath from './ffmpeg-path';
 
-const base64Img = require('base64-img');
-
-const getBase64 = promisify(base64Img.base64);
+// Longer side of the thumbnail shown in the exports list and used as the drag icon
+const PREVIEW_SIZE = 512;
 
 export const generatePreviewImage = async (filePath: string): Promise<{path: string; data: string} | undefined> => {
-  const previewPath = tempy.file({extension: '.jpg'});
+  const previewPath = temporaryFile({extension: 'jpg'});
 
   try {
-    await execa(ffmpegPath, [
-      '-ss', '0',
-      '-i', filePath,
-      '-t', '1',
-      '-vframes', '1',
-      '-f', 'image2',
-      previewPath
-    ]);
+    await runJson(['thumbnail', filePath, '--out', previewPath, '--time', '0', '--max-size', String(PREVIEW_SIZE)]);
   } catch {
-    return;
+    return undefined;
   }
 
   try {
+    const data = await fs.promises.readFile(previewPath);
+
     return {
       path: previewPath,
-      data: await getBase64(previewPath)
+      data: `data:image/jpeg;base64,${data.toString('base64')}`,
     };
   } catch {
     return {
       path: previewPath,
-      data: ''
+      data: '',
     };
   }
 };
 
-export const saveSnapshot = async (video: Video, time: number) => {
-  const {filePath: outputPath} = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow()!, {
-    defaultPath: generateTimestampedName('Snapshot', '.jpg')
-  });
+export const saveSnapshot = async (video: Video, time: number, window = BrowserWindow.getFocusedWindow()) => {
+  const options = {defaultPath: generateTimestampedName('Snapshot', '.jpg')};
+  const {filePath: outputPath} = await (window
+    ? dialog.showSaveDialog(window, options)
+    : dialog.showSaveDialog(options));
 
   if (outputPath) {
-    await execa(ffmpegPath, [
-      '-i', video.filePath,
-      '-ss', time.toString(),
-      '-vframes', '1',
-      outputPath
-    ]);
+    await runJson(['thumbnail', video.filePath, '--out', outputPath, '--time', String(time)]);
   }
 };

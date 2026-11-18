@@ -1,20 +1,44 @@
-import fs from 'fs';
-import {app, clipboard} from 'electron';
-import {EventEmitter} from 'events';
-import {ConversionOptions, Format} from './common/types';
-import {Video} from './video';
-import {convertTo} from './converters';
-import hash from 'object-hash';
-import {notify} from './utils/notifications';
-import PCancelable from 'p-cancelable';
-import prettyBytes from 'pretty-bytes';
-import TypedEventEmitter from 'typed-emitter';
+import {createHash} from 'node:crypto';
+import {EventEmitter} from 'node:events';
+import fs from 'node:fs';
 
-const plist = require('plist');
+import {app} from 'electron';
+import prettyBytes from 'pretty-bytes';
+
+import {type ConversionOptions, Format} from './common/types';
+import {convertTo} from './converters';
+import {type CancelablePromise, isCancelError} from './utils/cancelable';
+import {copyFilesToClipboard} from './utils/clipboard';
+import {showError} from './utils/errors';
+import {notify} from './utils/notifications';
+import {allowMediaPath} from './utils/protocol';
+import {type Video} from './video';
+
+type ConversionEvents = {
+  progress: [text: string, percentage: number];
+  error: [error: Error];
+  cancel: [];
+  completed: [];
+  'file-size': [size: string];
+};
+
+// JSON with the keys of every object sorted, so equal values always give the same string
+const stableStringify = (value: unknown) =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    typeof item === 'object' && item !== null && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : item,
+  );
+
+// Identifies a conversion while the app is running, it is never persisted
+const getConversionId = (video: Video, format: Format, options: ConversionOptions) =>
+  createHash('sha1')
+    .update(stableStringify({filePath: video.filePath, format, options}))
+    .digest('hex');
 
 // A conversion object describes the process of converting a video or recording
 // using ffmpeg that can then be shared multiple times using Share plugins
-export default class Conversion extends (EventEmitter as new () => TypedEventEmitter<ConversionEvents>) {
+export default class Conversion extends EventEmitter<ConversionEvents> {
   static conversionMap = new Map<string, Conversion>();
 
   static get all() {
@@ -29,21 +53,16 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
     return Boolean(this.convertedFilePath && [Format.gif, Format.apng, Format.mp4].includes(this.format));
   }
 
-  private conversionProcess?: PCancelable<string>;
+  private conversionProcess?: CancelablePromise<string>;
 
   constructor(
     public readonly video: Video,
     public readonly format: Format,
-    public readonly options: ConversionOptions
+    public readonly options: ConversionOptions,
   ) {
-    // eslint-disable-next-line constructor-super
     super();
 
-    this.id = hash({
-      filePath: video.filePath,
-      format,
-      options
-    });
+    this.id = getConversionId(video, format, options);
 
     Conversion.conversionMap.set(this.id, this);
   }
@@ -53,20 +72,18 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
   }
 
   static getOrCreate(video: Video, format: Format, options: ConversionOptions) {
-    const id = hash({
-      filePath: video.filePath,
-      format,
-      options
-    });
+    const id = getConversionId(video, format, options);
 
     return this.fromId(id) ?? new Conversion(video, format, options);
   }
 
   copy = () => {
-    clipboard.writeBuffer('NSFilenamesPboardType', Buffer.from(plist.build([this.convertedFilePath])));
+    copyFilesToClipboard([this.convertedFilePath!]).catch(error => {
+      showError(error as Error, {title: 'Could not copy the file to the clipboard'});
+    });
     notify({
       body: 'The file has been copied to the clipboard',
-      title: app.name
+      title: app.name,
     });
   };
 
@@ -90,13 +107,14 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
 
     try {
       this.convertedFilePath = await this.conversionProcess;
+      allowMediaPath(this.convertedFilePath);
       this.emit('completed');
       this.calculateFileSize(this.convertedFilePath);
       return this.convertedFilePath!;
     } catch (error) {
       // Ensure we re-try the conversion if it fails
       this.conversionProcess = undefined;
-      if (!(error as any)?.isCanceled) {
+      if (!isCancelError(error)) {
         this.emit('error', error as any);
       }
 
@@ -137,17 +155,9 @@ export default class Conversion extends (EventEmitter as new () => TypedEventEmi
         onProgress: this.onConversionProgress,
         onCancel: () => {
           this.emit('cancel');
-        }
+        },
       },
-      this.video.encoding
+      this.video.encoding,
     );
   };
-}
-
-interface ConversionEvents {
-  progress: (text: string, percentage: number) => void;
-  error: (error: Error) => void;
-  cancel: () => void;
-  completed: () => void;
-  'file-size': (size: string) => void;
 }

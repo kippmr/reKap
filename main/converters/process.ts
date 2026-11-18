@@ -1,135 +1,99 @@
-import util from 'electron-util';
-import execa from 'execa';
-import moment from 'moment';
-import PCancelable from 'p-cancelable';
-import tempy from 'tempy';
-import path from 'path';
+import path from 'node:path';
 
-import {track} from '../common/analytics';
-import {conditionalArgs, extractProgressFromStderr} from './utils';
+import {execa} from 'execa';
+
 import {settings} from '../common/settings';
+import {assertBundledBinary} from '../utils/bundled-binary';
+import {cancelReason, throwIfCanceled} from '../utils/cancelable';
+import ffmpegPath, {gifsiclePath} from '../utils/ffmpeg-path';
+import {temporaryFile} from '../utils/temp';
+import {conditionalArgs as conditionalArguments, extractProgressFromStderr} from './utils';
 
-import ffmpegPath from '../utils/ffmpeg-path';
-
-const gifsicle = require('gifsicle');
-const gifsiclePath = util.fixPathForAsarUnpack(gifsicle);
-
-enum Mode {
-  convert,
-  compress
-}
-
-const modes = new Map([
-  [Mode.convert, ffmpegPath],
-  [Mode.compress, gifsiclePath]
-]);
-
-export interface ProcessOptions {
-  shouldTrack?: boolean;
+export type ProcessOptions = {
   startTime?: number;
   endTime?: number;
   onProgress?: (progress: number, estimate?: string) => void;
-}
-
-const defaultProcessOptions = {
-  shouldTrack: true
+  // Aborting it kills the process, and the promise rejects with a `CancelError`
+  signal?: AbortSignal;
 };
 
-const createProcess = (mode: Mode) => {
-  const program = modes.get(mode)!;
+// Only the end of the output is useful in an error message, and
+// ffmpeg prints a status line multiple times per second
+const maxStderrLength = 16 * 1024;
 
-  // eslint-disable-next-line @typescript-eslint/promise-function-async
-  return (outputPath: string, options: ProcessOptions, args: string[]) => {
-    const {
-      shouldTrack,
-      startTime = 0,
-      endTime = 0,
-      onProgress
-    } = {
-      ...defaultProcessOptions,
-      ...options
-    };
+const createProcess =
+  (program: string) =>
+  async (outputPath: string, options: ProcessOptions, arguments_: string[]): Promise<string> => {
+    const {startTime = 0, endTime = 0, onProgress, signal} = options;
 
-    const modeName = Mode[mode];
-    const trackConversionEvent = (eventName: string) => {
-      if (shouldTrack) {
-        track(`file/export/${modeName}/${eventName}`);
-      }
-    };
+    throwIfCanceled(signal);
+    assertBundledBinary(program);
 
-    return new PCancelable<string>((resolve, reject, onCancel) => {
-      const runner = execa(program, args);
-      const conversionStartTime = Date.now();
-
-      onCancel(() => {
-        trackConversionEvent('canceled');
-        runner.kill();
-      });
-
-      const durationMs = moment.duration(endTime - startTime, 'seconds').asMilliseconds();
-
-      let stderr = '';
-      runner.stderr?.setEncoding('utf8');
-      runner.stderr?.on('data', data => {
-        stderr += data;
-
-        const progressData = extractProgressFromStderr(data, conversionStartTime, durationMs);
-
-        if (progressData) {
-          onProgress?.(progressData.progress, progressData.estimate);
-        }
-      });
-
-      const failWithError = (reason: unknown) => {
-        trackConversionEvent('failed');
-        reject(reason);
-      };
-
-      runner.on('error', failWithError);
-
-      runner.on('exit', code => {
-        if (code === 0) {
-          trackConversionEvent('completed');
-          resolve(outputPath);
-        } else {
-          failWithError(new Error(`${program} exited with code: ${code ?? 0}\n\n${stderr}`));
-        }
-      });
-
-      runner.catch(failWithError);
+    const runner = execa(program, arguments_, {
+      cancelSignal: signal,
+      // If the process ignores SIGTERM (ffmpeg flushes the output file first), SIGKILL it
+      forceKillAfterDelay: 2000,
+      // Failures are handled below from the result
+      reject: false,
+      // The output is consumed as a stream, don't keep it all in memory
+      buffer: false,
+      // Without stdin, ffmpeg can never block on an interactive prompt
+      stdin: 'ignore',
+      stdout: 'ignore',
+      stderr: 'pipe',
     });
+
+    const conversionStartTime = Date.now();
+    const durationMs = (endTime - startTime) * 1000;
+
+    let stderr = '';
+    runner.stderr.setEncoding('utf8');
+    runner.stderr.on('data', (data: string) => {
+      stderr = (stderr + data).slice(-maxStderrLength);
+
+      const progressData = extractProgressFromStderr(data, conversionStartTime, durationMs);
+
+      if (progressData) {
+        onProgress?.(progressData.progress, progressData.estimate);
+      }
+    });
+
+    // Settles once the process is gone
+    const result = await runner;
+
+    if (signal?.aborted) {
+      throw cancelReason(signal);
+    }
+
+    if (result.failed) {
+      const reason = result.exitCode === undefined ? result.shortMessage : `exited with code: ${result.exitCode}`;
+      throw new Error(`${program} ${reason}\n\n${stderr}`);
+    }
+
+    return outputPath;
   };
-};
 
-export const convert = createProcess(Mode.convert);
-const compressFunction = createProcess(Mode.compress);
+export const convert = createProcess(ffmpegPath);
+const compressFunction = createProcess(gifsiclePath);
 
-// eslint-disable-next-line @typescript-eslint/promise-function-async
-export const compress = (outputPath: string, options: ProcessOptions, args: string[]) => {
-  const useLossy = settings.get('lossyCompression', false);
+// Measured with gifsicle 1.99 (our arm64 build) on the output of our ffmpeg GIF pipeline:
+// - `-O2` shrinks the file a further 1-14% for about the cost of plainly rewriting it. `-O1` can
+//   make files with a lot of motion bigger, and `-O3` takes 15-25% longer for at most 1% more.
+// - `--lossy` on its own can end up bigger than a lossless `-O2`, so they are always combined.
+// - `--lossy=80` gives the file sizes that `--lossy=50` gave with gifsicle 1.93 (whose lossy mode
+//   was more aggressive for the same value), with less visible noise and 3x faster.
+export const compress = async (outputPath: string, options: ProcessOptions, arguments_: string[]) => {
+  const isUseLossy = settings.get('lossyCompression', false);
 
   return compressFunction(
     outputPath,
     options,
-    conditionalArgs(args, {args: ['--lossy=50'], if: useLossy})
+    conditionalArguments('-O2', {args: ['--lossy=80'], if: isUseLossy}, arguments_),
   );
 };
 
-export const mute = PCancelable.fn(async (inputPath: string, onCancel: PCancelable.OnCancelFunction) => {
-  const mutedPath = tempy.file({extension: path.extname(inputPath)});
+export const mute = async (inputPath: string, signal?: AbortSignal) => {
+  const mutedPath = temporaryFile({extension: path.extname(inputPath).slice(1)});
 
-  const converter = convert(mutedPath, {shouldTrack: false}, [
-    '-i',
-    inputPath,
-    '-an',
-    '-vcodec',
-    'copy',
-    mutedPath
-  ]);
-
-  onCancel(() => {
-    converter.cancel();
-  });
-
-  return converter;
-});
+  return convert(mutedPath, {signal}, ['-y', '-i', inputPath, '-an', '-c:v', 'copy', mutedPath]);
+};
