@@ -4,7 +4,7 @@
 // Also, this extracts the right accelerator from a keyboard event, checking the
 // location for numpad keys and special characters for when shift is pressed
 
-const modifiers = ['Command', 'Alt', 'Option', 'Shift', 'Cmd', 'Control', 'Ctrl'];
+const modifiers = new Set(['Command', 'Alt', 'Option', 'Shift', 'Cmd', 'Control', 'Ctrl']);
 
 const codes = [
   'Plus',
@@ -43,10 +43,11 @@ const codes = [
   'numadd',
   'numsub',
   'nummult',
-  'numdiv'
+  'numdiv',
 ] as const;
 
-const getKeyCodeRegex = () => new RegExp('^([\\dA-Z~`!@#$%^&*()_+=.,<>?;:\'"\\-\\/\\\\\\[\\]\\{\\}\\|]|F([1-9]|1[\\d]|2[0-4])|' + codes.join('|') + ')$');
+const getKeyCodeRegex = () =>
+  new RegExp('^([\\d!"#$%&\'()@A-Z~`*+,\\-.^/:;=_<>?[\\\\\\]{|}]|F([1-9]|1\\d|2[0-4])|' + codes.join('|') + ')$');
 
 const shiftKeyMap = new Map([
   ['~', '`'],
@@ -66,10 +67,10 @@ const shiftKeyMap = new Map([
   ['}', ']'],
   ['|', '\\'],
   [':', ';'],
-  ['"', '\''],
+  ['"', "'"],
   ['<', ','],
   ['>', '.'],
-  ['?', '/']
+  ['?', '/'],
 ]);
 
 const numpadKeyMap = new Map([
@@ -87,7 +88,7 @@ const numpadKeyMap = new Map([
   ['+', 'numadd'],
   ['-', 'numsub'],
   ['*', 'nummult'],
-  ['/', 'numdiv']
+  ['/', 'numdiv'],
 ]);
 
 const namedKeyCodeMap = new Map([
@@ -97,7 +98,7 @@ const namedKeyCodeMap = new Map([
   ['ArrowDown', 'Down'],
   ['ArrowLeft', 'Left'],
   ['ArrowRight', 'Right'],
-  ['Clear', 'Numlock']
+  ['Clear', 'Numlock'],
 ]);
 
 export const checkAccelerator = (accelerator: string) => {
@@ -107,22 +108,13 @@ export const checkAccelerator = (accelerator: string) => {
 
   const parts = accelerator.split('+');
 
-  if (parts.length < 2) {
-    return false;
-  }
-
-  if (!getKeyCodeRegex().test(parts[parts.length - 1])) {
+  if (parts.length < 2 || !getKeyCodeRegex().test(parts.at(-1) ?? '')) {
     return false;
   }
 
   const metaKeys = parts.slice(0, -1);
-  return metaKeys.every(part => modifiers.includes(part)) && metaKeys.some(part => part !== 'Shift');
+  return metaKeys.every(part => modifiers.has(part)) && metaKeys.some(part => part !== 'Shift');
 };
 
-export const eventKeyToAccelerator = (key: string, location: number) => {
-  if (location === 3) {
-    return numpadKeyMap.get(key);
-  }
-
-  return namedKeyCodeMap.get(key) ?? shiftKeyMap.get(key) ?? key.toUpperCase();
-};
+export const eventKeyToAccelerator = (key: string, location: number) =>
+  location === 3 ? numpadKeyMap.get(key) : (namedKeyCodeMap.get(key) ?? shiftKeyMap.get(key) ?? key.toUpperCase());

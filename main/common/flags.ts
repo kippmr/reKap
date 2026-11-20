@@ -1,12 +1,15 @@
 import Store from 'electron-store';
 
-export const flags = new Store<{
+// Main process only. The renderer reads and writes flags through `window.kap.flags`.
+export type Flags = {
   backgroundEditorConversion: boolean;
   editorDragTooltip: boolean;
-}>({
+};
+
+export const flags = new Store<Flags>({
   name: 'flags',
   defaults: {
     backgroundEditorConversion: false,
-    editorDragTooltip: false
-  }
+    editorDragTooltip: false,
+  },
 });

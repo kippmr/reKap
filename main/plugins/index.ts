@@ -1,34 +1,50 @@
-import {app} from 'electron';
-import {EventEmitter} from 'events';
-import path from 'path';
-import fs from 'fs';
-import makeDir from 'make-dir';
-import execa from 'execa';
-import {track} from '../common/analytics';
-import {InstalledPlugin, NpmPlugin} from './plugin';
+import {EventEmitter} from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {app, net} from 'electron';
+import log from 'electron-log/main';
+import {execa} from 'execa';
+
 import {showError} from '../utils/errors';
 import {notify} from '../utils/notifications';
-import packageJson from 'package-json';
-import {NormalizedPackageJson} from 'read-pkg';
 import {windowManager} from '../windows/manager';
-
-const got = require('got');
+import * as copyToClipboardPlugin from './built-in/copy-to-clipboard-plugin';
+import * as openWithPlugin from './built-in/open-with-plugin';
+import * as saveFilePlugin from './built-in/save-file-plugin';
+import {InstalledPlugin, NpmPlugin, pluginsDirectory, type PluginPackageJson} from './plugin';
 
 type PackageJson = {
   dependencies: Record<string, string>;
 };
 
+const NPM_REGISTRY = 'https://registry.npmjs.org';
+
+const fetchJson = async <T>(url: string): Promise<T> => {
+  const response = await net.fetch(url, {headers: {accept: 'application/json'}});
+
+  if (!response.ok) {
+    throw new Error(`Request to ${url} failed with status ${response.status}`);
+  }
+
+  return response.json() as Promise<T>;
+};
+
+// The pnpm package ships a self-contained native executable. Inside a packaged app it is
+// unpacked from the asar archive (see `asarUnpack` in electron-builder.yml).
+const getPnpmPath = () =>
+  path
+    .join(app.getAppPath(), 'node_modules', 'pnpm', 'pnpm')
+    .replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+
 export class Plugins extends EventEmitter {
-  yarnBin = path.join(__dirname, '../../node_modules/yarn/bin/yarn.js');
-  appVersion = app.getVersion();
-  pluginsDir = path.join(app.getPath('userData'), 'plugins');
-  builtInDir = path.join(__dirname, 'built-in');
+  pluginsDir = pluginsDirectory();
   packageJsonPath = path.join(this.pluginsDir, 'package.json');
   installedPlugins: InstalledPlugin[] = [];
   builtInPlugins = [
-    new InstalledPlugin('_copyToClipboard', path.resolve(this.builtInDir, 'copy-to-clipboard-plugin')),
-    new InstalledPlugin('_saveToDisk', path.resolve(this.builtInDir, 'save-file-plugin')),
-    new InstalledPlugin('_openWith', path.resolve(this.builtInDir, 'open-with-plugin'))
+    new InstalledPlugin('_copyToClipboard', copyToClipboardPlugin),
+    new InstalledPlugin('_saveToDisk', saveFilePlugin),
+    new InstalledPlugin('_openWith', openWithPlugin),
   ];
 
   constructor() {
@@ -38,18 +54,13 @@ export class Plugins extends EventEmitter {
   }
 
   async install(name: string): Promise<InstalledPlugin | void> {
-    track(`plugin/installed/${name}`);
-
-    this.modifyMainPackageJson(pkg => {
-      if (!pkg.dependencies) {
-        pkg.dependencies = {};
-      }
-
-      pkg.dependencies[name] = 'latest';
+    this.modifyMainPackageJson(package_ => {
+      package_.dependencies ||= {};
+      package_.dependencies[name] = 'latest';
     });
 
     try {
-      await this.yarnInstall();
+      await this.installDependencies();
 
       const plugin = new InstalledPlugin(name);
       this.installedPlugins.push(plugin);
@@ -58,31 +69,33 @@ export class Plugins extends EventEmitter {
         try {
           await plugin.content.didInstall?.(plugin.config);
         } catch (error) {
-          showError(error as any, {plugin} as any);
+          showError(error as any, {plugin});
         }
       }
 
       const {isValid, hasConfig} = plugin;
 
-      // Const openConfig = () => openPrefsWindow({target: {name, action: 'configure'}});
-      const openConfig = () => plugin.openConfig();
+      const openConfig = async () => plugin.openConfig();
 
-      const options = (isValid && !hasConfig) ? {
-        title: 'Plugin installed',
-        body: `"${plugin.prettyName}" is ready for use`
-      } : {
-        title: plugin.isValid ? 'Plugin installed' : 'Configure plugin',
-        body: `"${plugin.prettyName}" ${plugin.isValid ? 'can be configured' : 'requires configuration'}`,
-        click: openConfig,
-        actions: [
-          {type: 'button' as const, text: 'Configure', action: openConfig},
-          {type: 'button' as const, text: 'Later'}
-        ]
-      };
+      const options =
+        isValid && !hasConfig
+          ? {
+              title: 'Plugin installed',
+              body: `"${plugin.prettyName}" is ready for use`,
+            }
+          : {
+              title: plugin.isValid ? 'Plugin installed' : 'Configure plugin',
+              body: `"${plugin.prettyName}" ${plugin.isValid ? 'can be configured' : 'requires configuration'}`,
+              click: openConfig,
+              actions: [
+                {type: 'button' as const, text: 'Configure', action: openConfig},
+                {type: 'button' as const, text: 'Later'},
+              ],
+            };
 
       notify(options);
 
-      const validServices = plugin.config.validServices;
+      const {validServices} = plugin.config;
 
       for (const service of plugin.recordServices) {
         if (!service.willEnable && validServices.includes(service.title)) {
@@ -94,25 +107,25 @@ export class Plugins extends EventEmitter {
       return plugin;
     } catch (error) {
       notify.simple(`Something went wrong while installing ${name}`);
-      this.modifyMainPackageJson(pkg => {
-        delete pkg.dependencies[name];
+      this.modifyMainPackageJson(package_ => {
+        delete package_.dependencies[name];
       });
       showError(error as any);
     }
   }
 
   async uninstall(name: string) {
-    track(`plugin/uninstalled/${name}`);
-    this.modifyMainPackageJson(pkg => {
-      delete pkg.dependencies[name];
+    this.modifyMainPackageJson(package_ => {
+      delete package_.dependencies[name];
     });
-    const plugin = new InstalledPlugin(name);
+
+    const plugin = this.installedPlugins.find(plugin => plugin.name === name) ?? new InstalledPlugin(name);
 
     if (plugin.content.willUninstall && typeof plugin.content.willUninstall === 'function') {
       try {
         await plugin.content.willUninstall?.(plugin.config);
       } catch (error) {
-        showError(error as any, {plugin} as any);
+        showError(error as any, {plugin});
       }
     }
 
@@ -123,41 +136,62 @@ export class Plugins extends EventEmitter {
     const json = plugin.json!;
 
     return new NpmPlugin(json, {
-      version: json.kapVersion,
-      ...json.kap
+      version: (json as any).kapVersion,
+      ...(json as any).kap,
     });
   }
 
+  /**
+  Bring the installed plugins up to date. Runs in the background after launch: the plugins that
+  are already on disk were loaded in the constructor, and updated code is picked up on the next
+  launch.
+  */
   async upgrade() {
-    return this.yarnInstall();
+    if (this.pluginNames.length === 0) {
+      return;
+    }
+
+    return this.installDependencies();
   }
 
   async getFromNpm() {
-    const url = 'https://api.npms.io/v2/search?q=keywords:kap-plugin+not:deprecated';
-    const response = (await got(url, {json: true})) as {
-      body: {results: Array<{package: NormalizedPackageJson}>};
-    };
-    const installed = this.pluginNames;
+    const {objects} = await fetchJson<{objects: Array<{package: PluginPackageJson}>}>(
+      `${NPM_REGISTRY}/-/v1/search?text=keywords:kap-plugin&size=250`,
+    );
+    const installed = new Set(this.pluginNames);
 
-    return Promise.all(response.body.results
-      .map(x => x.package)
-      .filter(x => x.name.startsWith('kap-'))
-      .filter(x => !installed.includes(x.name)) // Filter out installed plugins
-      .map(async x => {
-        const {kap, kapVersion} = await packageJson(x.name, {fullMetadata: true}) as any;
-        return new NpmPlugin(x, {
-          // Keeping for backwards compatibility
-          version: kapVersion,
-          ...kap
-        });
-      }));
+    const plugins = await Promise.all(
+      objects
+        .map(x => x.package)
+        .filter(x => x.name.startsWith('kap-'))
+        .filter(x => !installed.has(x.name)) // Filter out installed plugins
+        .map(async x => {
+          try {
+            // The search result does not include custom fields like `kap`
+            const {kap, kapVersion, deprecated} = await fetchJson<any>(
+              `${NPM_REGISTRY}/${encodeURIComponent(x.name)}/latest`,
+            );
+
+            if (deprecated) {
+              return undefined;
+            }
+
+            return new NpmPlugin(x, {
+              // Keeping for backwards compatibility
+              version: kapVersion,
+              ...kap,
+            });
+          } catch {
+            return undefined;
+          }
+        }),
+    );
+
+    return plugins.filter(plugin => plugin !== undefined);
   }
 
   get allPlugins() {
-    return [
-      ...this.installedPlugins,
-      ...this.builtInPlugins
-    ];
+    return [...this.installedPlugins, ...this.builtInPlugins];
   }
 
   get sharePlugins() {
@@ -172,44 +206,69 @@ export class Plugins extends EventEmitter {
     return this.allPlugins.filter(plugin => plugin.recordServices.length > 0);
   }
 
-  openPluginConfig = async (pluginName: string) => {
-    return windowManager.config?.open(pluginName);
-  };
+  openPluginConfig = async (pluginName: string) => windowManager.config?.open(pluginName);
 
   private makePluginsDir() {
-    if (!fs.existsSync(this.packageJsonPath)) {
-      makeDir.sync(this.pluginsDir);
-      fs.writeFileSync(this.packageJsonPath, JSON.stringify({dependencies: {}}, null, 2));
+    if (fs.existsSync(this.packageJsonPath)) {
+      return;
     }
+
+    fs.mkdirSync(this.pluginsDir, {recursive: true});
+    fs.writeFileSync(this.packageJsonPath, JSON.stringify({dependencies: {}}, null, 2));
   }
 
-  private modifyMainPackageJson(modifier: (pkg: PackageJson) => void) {
-    const pkg = JSON.parse(fs.readFileSync(this.packageJsonPath, 'utf8'));
-    modifier(pkg);
-    fs.writeFileSync(this.packageJsonPath, JSON.stringify(pkg, null, 2));
-  }
-
-  private async runYarn(...args: string[]) {
-    await execa(process.execPath, [this.yarnBin, ...args], {
-      cwd: this.pluginsDir,
-      env: {
-        ELECTRON_RUN_AS_NODE: '1',
-        NODE_ENV: 'development'
-      }
-    });
+  private modifyMainPackageJson(modifier: (package_: PackageJson) => void) {
+    const package_ = JSON.parse(fs.readFileSync(this.packageJsonPath, 'utf8')) as PackageJson;
+    modifier(package_);
+    fs.writeFileSync(this.packageJsonPath, JSON.stringify(package_, null, 2));
   }
 
   private get pluginNames() {
-    const pkg = fs.readFileSync(this.packageJsonPath, 'utf8');
-    return Object.keys(JSON.parse(pkg).dependencies || {});
+    const package_ = fs.readFileSync(this.packageJsonPath, 'utf8');
+    return Object.keys((JSON.parse(package_) as PackageJson).dependencies || {});
   }
 
-  private async yarnInstall() {
-    await this.runYarn('install', '--no-lockfile', '--registry', 'https://registry.npmjs.org');
+  private async installDependencies() {
+    // Plugins are installed as `latest`: without a lockfile every install re-resolves them
+    await fs.promises.rm(path.join(this.pluginsDir, 'pnpm-lock.yaml'), {force: true});
+
+    const {stderr} = await execa(
+      getPnpmPath(),
+      [
+        'install',
+        '--prod',
+        // A flat node_modules with real directories, like npm and yarn produce. Plugins are
+        // loaded from `node_modules/<name>` and a symlink there means "linked for development".
+        '--node-linker',
+        'hoisted',
+        '--ignore-workspace',
+        '--store-dir',
+        path.join(this.pluginsDir, '.pnpm-store'),
+        '--registry',
+        NPM_REGISTRY,
+        '--yes',
+        '--reporter',
+        'append-only',
+      ],
+      {
+        cwd: this.pluginsDir,
+        env: {
+          CI: 'true',
+          NODE_ENV: 'development',
+        },
+      },
+    );
+
+    if (stderr) {
+      log.info('pnpm:', stderr);
+    }
   }
 
   private loadPlugins() {
-    this.installedPlugins = this.pluginNames.map(name => new InstalledPlugin(name));
+    this.installedPlugins = this.pluginNames
+      // A dependency can be listed but missing on disk when an installation was interrupted
+      .filter(name => fs.existsSync(path.join(this.pluginsDir, 'node_modules', name, 'package.json')))
+      .map(name => new InstalledPlugin(name));
   }
 }
 

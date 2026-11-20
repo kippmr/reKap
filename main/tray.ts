@@ -1,17 +1,19 @@
-'use strict';
+import {Tray, type KeyboardEvent} from 'electron';
 
-import {Tray} from 'electron';
-import {KeyboardEvent} from 'electron/main';
-import path from 'path';
 import {getCogMenu} from './menus/cog';
 import {getRecordMenu} from './menus/record';
-import {track} from './common/analytics';
+import {pauseRecording, resumeRecording, stopRecording} from './recorder';
 import {openFiles} from './utils/open-files';
+import {staticPath} from './utils/routes';
 import {windowManager} from './windows/manager';
-import {pauseRecording, resumeRecording, stopRecording} from './aperture';
 
 let tray: Tray;
 let trayAnimation: NodeJS.Timeout | undefined;
+
+const stopAnimation = () => {
+  clearTimeout(trayAnimation);
+  trayAnimation = undefined;
+};
 
 const openContextMenu = async () => {
   tray.popUpContextMenu(await getCogMenu());
@@ -25,14 +27,13 @@ const openPausedContextMenu = async () => {
   tray.popUpContextMenu(await getRecordMenu(true));
 };
 
-const openCropperWindow = () => windowManager.cropper?.open();
+const openCropperWindow = async () => windowManager.cropper?.open();
 
 export const initializeTray = () => {
-  tray = new Tray(path.join(__dirname, '..', 'static', 'menubarDefaultTemplate.png'));
+  tray = new Tray(staticPath('menubarDefaultTemplate.png'));
   tray.on('click', openCropperWindow);
   tray.on('right-click', openContextMenu);
   tray.on('drop-files', (_, files) => {
-    track('editor/opened/tray');
     openFiles(...files);
   });
 
@@ -45,36 +46,34 @@ export const disableTray = () => {
 };
 
 export const resetTray = () => {
-  if (trayAnimation) {
-    clearTimeout(trayAnimation);
-  }
+  stopAnimation();
 
   tray.removeAllListeners('click');
   tray.removeAllListeners('right-click');
 
-  tray.setImage(path.join(__dirname, '..', 'static', 'menubarDefaultTemplate.png'));
+  tray.setImage(staticPath('menubarDefaultTemplate.png'));
   tray.on('click', openCropperWindow);
   tray.on('right-click', openContextMenu);
 };
 
 export const setRecordingTray = () => {
+  stopAnimation();
   animateIcon();
 
+  tray.removeAllListeners('click');
   tray.removeAllListeners('right-click');
 
-  // TODO: figure out why this is marked as missing. It's defined properly in the electron.d.ts file
   tray.once('click', onRecordingTrayClick);
   tray.on('right-click', openRecordingContextMenu);
 };
 
 export const setPausedTray = () => {
-  if (trayAnimation) {
-    clearTimeout(trayAnimation);
-  }
+  stopAnimation();
 
+  tray.removeAllListeners('click');
   tray.removeAllListeners('right-click');
 
-  tray.setImage(path.join(__dirname, '..', 'static', 'pauseTemplate.png'));
+  tray.setImage(staticPath('pauseTemplate.png'));
   tray.once('click', resumeRecording);
   tray.on('right-click', openPausedContextMenu);
 };
@@ -88,24 +87,25 @@ const onRecordingTrayClick = (event: KeyboardEvent) => {
   stopRecording();
 };
 
-const animateIcon = async () => new Promise<void>(resolve => {
+// Static/menubar-loading/loading_00000Template.png ... loading_00063Template.png
+const LOADING_FRAMES = 64;
+
+const animateIcon = () => {
   const interval = 20;
-  let i = 0;
+  let frame = 0;
 
   const next = () => {
     trayAnimation = setTimeout(() => {
-      const number = String(i++).padStart(5, '0');
-      const filename = `loading_${number}Template.png`;
+      const filename = `loading_${String(frame++).padStart(5, '0')}Template.png`;
+      tray.setImage(staticPath('menubar-loading', filename));
 
-      try {
-        tray.setImage(path.join(__dirname, '..', 'static', 'menubar-loading', filename));
+      if (frame < LOADING_FRAMES) {
         next();
-      } catch {
+      } else {
         trayAnimation = undefined;
-        resolve();
       }
     }, interval);
   };
 
   next();
-});
+};

@@ -1,28 +1,23 @@
-import {app} from 'electron';
-import {Promisable} from 'type-fest';
+import {app, BrowserWindow} from 'electron';
 
-export const ensureDockIsShowing = async (action: () => Promisable<void>) => {
-  const wasDockShowing = app.dock.isVisible();
-  if (!wasDockShowing) {
-    await app.dock.show();
+import {getWindowKind} from './ipc';
+
+// Kap lives in the menu bar: it only shows up in the Dock (and gets an application menu) while
+// one of its regular windows is visible. The cropper overlay does not count.
+let currentPolicy: 'regular' | 'accessory' | undefined;
+
+export const updateDockVisibility = () => {
+  const hasRegularWindow = BrowserWindow.getAllWindows().some(
+    // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- false positive: Electron types its own windows as the base `Electron.BrowserWindow`
+    window => !window.isDestroyed() && window.isVisible() && getWindowKind(window) !== 'cropper',
+  );
+
+  const policy = hasRegularWindow ? 'regular' : 'accessory';
+
+  if (policy === currentPolicy) {
+    return;
   }
 
-  await action();
-
-  if (!wasDockShowing) {
-    app.dock.hide();
-  }
-};
-
-export const ensureDockIsShowingSync = (action: () => void) => {
-  const wasDockShowing = app.dock.isVisible();
-  if (!wasDockShowing) {
-    app.dock.show();
-  }
-
-  action();
-
-  if (!wasDockShowing) {
-    app.dock.hide();
-  }
+  currentPolicy = policy;
+  app.setActivationPolicy(policy);
 };

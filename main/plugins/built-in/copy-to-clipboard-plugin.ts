@@ -1,26 +1,16 @@
-import {clipboard} from 'electron';
-import {ShareServiceContext} from '../service-context';
-
-const plist = require('plist');
-
-const copyFileReferencesToClipboard = (filePaths: string[]) => {
-  clipboard.writeBuffer('NSFilenamesPboardType', Buffer.from(plist.build(filePaths)));
-};
+import {copyFilesToClipboard} from '../../utils/clipboard';
+import type {ShareServiceContext} from '../service-context';
 
 const action = async (context: ShareServiceContext) => {
   const filePath = await context.filePath();
-  copyFileReferencesToClipboard([filePath]);
+  await copyFilesToClipboard([filePath]);
   context.notify(`The ${context.prettyFormat} has been copied to the clipboard`);
 };
 
 const copyToClipboard = {
   title: 'Copy to Clipboard',
-  formats: [
-    'gif',
-    'apng',
-    'mp4'
-  ],
-  action
+  formats: ['gif', 'apng', 'mp4'],
+  action,
 };
 
-export const shareServices = [copyToClipboard];
+export const shareServices = [copyToClipboard] as any[];

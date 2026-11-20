@@ -1,143 +1,100 @@
-'use strict';
+import {homedir} from 'node:os';
 
-import {homedir} from 'os';
 import Store from 'electron-store';
 
-const {defaultInputDeviceId} = require('./constants');
-const shortcutToAccelerator = require('../utils/shortcut-to-accelerator');
+import {defaultInputDeviceId} from './constants';
+
+// Main process only. The renderer reads and writes settings through `window.kap.settings`.
 
 export const shortcuts = {
-  triggerCropper: 'Toggle Kap'
+  triggerCropper: 'Toggle Kap',
 };
 
-const shortcutSchema = {
-  type: 'string',
-  default: ''
-};
+export type ShortcutName = keyof typeof shortcuts;
 
-interface Settings {
+export type Settings = {
   kapturesDir: string;
-  allowAnalytics: boolean;
   showCursor: boolean;
   highlightClicks: boolean;
   record60fps: boolean;
+  recordHevc: boolean;
   loopExports: boolean;
-  recordKeyboardShortcut: boolean;
   recordAudio: boolean;
+  recordSystemAudio: boolean;
   audioInputDeviceId?: string;
-  cropperShortcut: {
-    metaKey: boolean;
-    altKey: boolean;
-    ctrlKey: boolean;
-    shiftKey: boolean;
-    character: string;
-  };
   lossyCompression: boolean;
   enableShortcuts: boolean;
-  shortcuts: {
-    [key in keyof typeof shortcuts]: string
-  };
-  version: string;
-}
+  shortcuts: Record<ShortcutName, string>;
+  // Transient UI state, reset on every launch
+  cropper: Record<string, unknown>;
+  actionBar: Record<string, unknown>;
+};
+
+const defaultShortcuts: Record<ShortcutName, string> = {
+  triggerCropper: 'Command+Shift+5',
+};
 
 export const settings = new Store<Settings>({
   schema: {
     kapturesDir: {
       type: 'string',
-      default: `${homedir()}/Movies/Kaptures`
-    },
-    allowAnalytics: {
-      type: 'boolean',
-      default: true
+      default: `${homedir()}/Movies/Kaptures`,
     },
     showCursor: {
       type: 'boolean',
-      default: true
+      default: true,
     },
     highlightClicks: {
       type: 'boolean',
-      default: false
+      default: false,
     },
     record60fps: {
       type: 'boolean',
-      default: false
+      default: false,
+    },
+    recordHevc: {
+      type: 'boolean',
+      default: false,
     },
     loopExports: {
       type: 'boolean',
-      default: true
-    },
-    recordKeyboardShortcut: {
-      type: 'boolean',
-      default: true
+      default: true,
     },
     recordAudio: {
       type: 'boolean',
-      default: false
+      default: false,
+    },
+    recordSystemAudio: {
+      type: 'boolean',
+      default: false,
     },
     audioInputDeviceId: {
-      type: [
-        'string',
-        'null'
-      ],
-      default: defaultInputDeviceId
-    },
-    cropperShortcut: {
-      type: 'object',
-      properties: {
-        metaKey: {
-          type: 'boolean',
-          default: true
-        },
-        altKey: {
-          type: 'boolean',
-          default: false
-        },
-        ctrlKey: {
-          type: 'boolean',
-          default: false
-        },
-        shiftKey: {
-          type: 'boolean',
-          default: true
-        },
-        character: {
-          type: 'string',
-          default: '5'
-        }
-      }
+      type: ['string', 'null'],
+      default: defaultInputDeviceId,
     },
     lossyCompression: {
       type: 'boolean',
-      default: false
+      default: false,
     },
     enableShortcuts: {
       type: 'boolean',
-      default: true
+      default: true,
     },
     shortcuts: {
       type: 'object',
-      // eslint-disable-next-line unicorn/no-array-reduce
-      properties: Object.keys(shortcuts).reduce((acc, key) => ({...acc, [key]: shortcutSchema}), {}),
-      default: {}
+      properties: Object.fromEntries(Object.keys(shortcuts).map(key => [key, {type: 'string'}])),
+      default: defaultShortcuts,
     },
-    version: {
-      type: 'string',
-      default: ''
-    }
-  }
+    cropper: {
+      type: 'object',
+      default: {},
+    },
+    actionBar: {
+      type: 'object',
+      default: {},
+    },
+  },
 });
 
-// TODO: Remove this when we feel like everyone has migrated
-if (settings.has('recordKeyboardShortcut')) {
-  settings.set('enableShortcuts', settings.get('recordKeyboardShortcut'));
-  settings.delete('recordKeyboardShortcut');
-}
-
-// TODO: Remove this when we feel like everyone has migrated
-if (settings.has('cropperShortcut')) {
-  settings.set('shortcuts.triggerCropper', shortcutToAccelerator(settings.get('cropperShortcut')));
-  settings.delete('cropperShortcut');
-}
-
-settings.set('cropper' as any, {});
-settings.set('actionBar' as any, {});
+settings.set('cropper', {});
+settings.set('actionBar', {});

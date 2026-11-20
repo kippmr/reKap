@@ -1,16 +1,19 @@
-import {ValidateFunction} from 'ajv';
-import Store, {Schema as JSONSchema} from 'electron-store';
-import Ajv, {Schema} from '../utils/ajv';
-import {Service} from './service';
+import type {ValidateFunction} from 'ajv';
+import Store from 'electron-store';
+
+import Ajv, {type Schema} from '../utils/ajv';
+import type {Service} from './service';
+
+export type ConfigValidator = {
+  title: string;
+  description?: string;
+  config: Record<string, Schema>;
+  validate: ValidateFunction;
+};
 
 export default class PluginConfig extends Store {
   servicesWithNoConfig: Service[];
-  validators: Array<{
-    title: string;
-    description?: string;
-    config: Record<string, Schema>;
-    validate: ValidateFunction;
-  }>;
+  validators: ConfigValidator[];
 
   constructor(name: string, services: Service[]) {
     const defaults = {};
@@ -19,7 +22,7 @@ export default class PluginConfig extends Store {
       .filter(({config}) => Boolean(config))
       .map(service => {
         const config = service.config as Record<string, Schema>;
-        const schema: Record<string, JSONSchema<any>> = {};
+        const schema: Record<string, unknown> = {};
         const requiredKeys = [];
 
         for (const key of Object.keys(config)) {
@@ -36,17 +39,19 @@ export default class PluginConfig extends Store {
           schema[key] = rest;
         }
 
+        // Plugin schemas were written for older Ajv versions: stay lenient about unknown
+        // keywords and formats instead of refusing to load the plugin.
         const ajv = new Ajv({
-          format: 'full',
           useDefaults: true,
-          errorDataPath: 'property',
-          allErrors: true
+          allErrors: true,
+          strict: false,
+          logger: false,
         });
 
         const validator = ajv.compile({
           type: 'object',
           properties: schema,
-          required: requiredKeys
+          required: requiredKeys,
         });
 
         validator(defaults);
@@ -54,14 +59,14 @@ export default class PluginConfig extends Store {
           validate: validator,
           title: service.title,
           description: service.configDescription,
-          config
+          config,
         };
       });
 
     super({
       name,
       cwd: 'plugins',
-      defaults
+      defaults,
     });
 
     this.servicesWithNoConfig = services.filter(({config}) => !config);
@@ -73,9 +78,8 @@ export default class PluginConfig extends Store {
   }
 
   get validServices() {
-    return [
-      ...this.validators.filter(validator => validator.validate(this.store)),
-      ...this.servicesWithNoConfig
-    ].map(service => service.title);
+    return [...this.validators.filter(validator => validator.validate(this.store)), ...this.servicesWithNoConfig].map(
+      service => service.title,
+    );
   }
 }

@@ -1,3 +1,5 @@
+import log from 'electron-log/main';
+
 import {windowManager} from '../windows/manager';
 
 const pluginPromises = new Map<string, (path: string) => void>();
@@ -11,19 +13,20 @@ const handlePluginsDeepLink = (path: string) => {
     return;
   }
 
-  console.error(`Received link for plugin “${plugin}” but there was no registered listener.`);
+  log.error(`Received link for plugin “${plugin}” but there was no registered listener.`);
 };
 
 export const addPluginPromise = (plugin: string, resolveFunction: (path: string) => void) => {
   pluginPromises.set(plugin, resolveFunction);
 };
 
-const triggerPluginAction = (action: string) => (name: string) => windowManager.preferences?.open({target: {name, action}});
+const triggerPluginAction = (action: string) => async (name: string) =>
+  windowManager.preferences?.open({target: {name, action}});
 
 const routes = new Map([
   ['plugins', handlePluginsDeepLink],
   ['install-plugin', triggerPluginAction('install')],
-  ['configure-plugin', triggerPluginAction('configure')]
+  ['configure-plugin', triggerPluginAction('configure')],
 ]);
 
 export const handleDeepLink = (url: string) => {
@@ -33,5 +36,5 @@ export const handleDeepLink = (url: string) => {
     return routes.get(host)?.(pathname.slice(1));
   }
 
-  console.error(`Route not recognized: ${host} (${url}).`);
+  log.error(`Route not recognized: ${host} (${url}).`);
 };

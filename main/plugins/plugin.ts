@@ -1,26 +1,85 @@
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+
 import {app, shell} from 'electron';
-import macosVersion from 'macos-version';
-import semver from 'semver';
-import path from 'path';
-import fs from 'fs';
-import readPkg from 'read-pkg';
-import {RecordService, ShareService, EditService} from './service';
-import {showError} from '../utils/errors';
-import PluginConfig from './config';
 import Store from 'electron-store';
+import semver from 'semver';
+
+import {showError} from '../utils/errors';
 import {windowManager} from '../windows/manager';
+import PluginConfig from './config';
+import type {RecordService, ShareService, EditService} from './service';
+
+export const pluginsDirectory = () => path.join(app.getPath('userData'), 'plugins');
 
 export const recordPluginServiceState = new Store<Record<string, boolean>>({
   name: 'record-plugin-state',
-  defaults: {}
+  defaults: {},
 });
+
+// The fields of a plugin's package.json (or of an npm search result) that are used
+export type PluginPackageJson = {
+  name: string;
+  version?: string;
+  description?: string;
+  homepage?: string;
+  repository?: string | {url?: string};
+  [key: string]: unknown;
+};
+
+// `user/repo`, `github:user/repo` and any kind of git URL of the hosts npm knows about
+const getRepositoryHomepage = (repository: PluginPackageJson['repository']) => {
+  const url = typeof repository === 'string' ? repository : repository?.url;
+
+  if (typeof url !== 'string') {
+    return undefined;
+  }
+
+  const shorthand = /^(?:(github|gitlab|bitbucket):)?([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(url);
+  const hosted = /(github\.com|gitlab\.com|bitbucket\.org)[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[#/?].*)?$/.exec(url);
+
+  if (shorthand) {
+    const [, host = 'github', user, name] = shorthand;
+    return `https://${host === 'bitbucket' ? 'bitbucket.org' : `${host}.com`}/${user}/${name}#readme`;
+  }
+
+  if (hosted) {
+    const [, host, user, name] = hosted;
+    return `https://${host}/${user}/${name}#readme`;
+  }
+
+  return undefined;
+};
+
+// Reads the package.json of an installed plugin, with the two normalizations plugins rely on:
+// a clean version (`v1.0.0` → `1.0.0`) and a homepage derived from the repository when there is none
+const readPluginPackageJson = (pluginPath: string): PluginPackageJson => {
+  const json: unknown = JSON.parse(fs.readFileSync(path.join(pluginPath, 'package.json'), 'utf8'));
+
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) {
+    throw new TypeError(`Invalid package.json in ${pluginPath}`);
+  }
+
+  const packageJson = json as PluginPackageJson;
+  const homepage = typeof packageJson.homepage === 'string' ? packageJson.homepage : undefined;
+
+  return {
+    ...packageJson,
+    version:
+      typeof packageJson.version === 'string'
+        ? (semver.clean(packageJson.version, {loose: true}) ?? packageJson.version)
+        : undefined,
+    description: typeof packageJson.description === 'string' ? packageJson.description : undefined,
+    homepage: homepage ?? getRepositoryHomepage(packageJson.repository),
+  };
+};
 
 class BasePlugin {
   name: string;
   kapVersion?: string;
-  macosVersion?: string;
   link?: string;
-  json?: readPkg.NormalizedPackageJson;
+  json?: PluginPackageJson;
 
   constructor(pluginName: string) {
     this.name = pluginName;
@@ -31,7 +90,7 @@ class BasePlugin {
   }
 
   get isCompatible() {
-    return semver.satisfies(app.getVersion(), this.kapVersion ?? '*') && macosVersion.is(this.macosVersion ?? '*');
+    return semver.satisfies(app.getVersion(), this.kapVersion ?? '*');
   }
 
   get repoUrl() {
@@ -39,9 +98,13 @@ class BasePlugin {
       return '';
     }
 
-    const url = new URL(this.link);
-    url.hash = '';
-    return url.href;
+    try {
+      const url = new URL(this.link);
+      url.hash = '';
+      return url.href;
+    } catch {
+      return '';
+    }
   }
 
   get version() {
@@ -53,55 +116,69 @@ class BasePlugin {
   }
 
   viewOnGithub() {
-    if (this.link) {
+    if (this.link && /^https?:/.test(this.link)) {
       shell.openExternal(this.link);
     }
   }
 }
 
-export interface KapPlugin<Config = any> {
+const getLink = (json: PluginPackageJson) => (json.homepage ?? (json as any).links?.homepage) as string | undefined;
+
+export type KapPlugin<Config extends Record<string, any> = any> = {
   shareServices?: Array<ShareService<Config>>;
   editServices?: Array<EditService<Config>>;
   recordServices?: Array<RecordService<Config>>;
 
-  didConfigChange?: (newValue: Readonly<any> | undefined, oldValue: Readonly<any> | undefined, config: Store<Config>) => void | Promise<void>;
+  didConfigChange?: (
+    newValue: Readonly<any> | undefined,
+    oldValue: Readonly<any> | undefined,
+    config: Store<Config>,
+  ) => void | Promise<void>;
   didInstall?: (config: Store<Config>) => void | Promise<void>;
   willUninstall?: (config: Store<Config>) => void | Promise<void>;
-}
+};
 
 export class InstalledPlugin extends BasePlugin {
   isInstalled = true;
-  pluginsPath = path.join(app.getPath('userData'), 'plugins');
 
   pluginPath: string;
-  json?: readPkg.NormalizedPackageJson;
   content: KapPlugin;
   config: PluginConfig;
   hasConfig: boolean;
   isBuiltIn: boolean;
 
-  constructor(pluginName: string, customPath?: string) {
+  /**
+  @param pluginName
+  @param builtIn - Built-in plugins are part of the app bundle and are passed in directly. Everything else is loaded from the plugins directory in `userData`.
+  */
+  constructor(pluginName: string, builtIn?: KapPlugin) {
     super(pluginName);
 
-    this.pluginPath = customPath ?? path.join(this.pluginsPath, 'node_modules', pluginName);
-    this.isBuiltIn = Boolean(customPath);
-
-    if (!this.isBuiltIn) {
-      this.json = readPkg.sync({cwd: this.pluginPath});
-      this.link = this.json.homepage ?? this.json.links?.homepage;
-
-      // Keeping for backwards compatibility
-      this.kapVersion = this.json.kap?.version ?? this.json.kapVersion;
-      this.macosVersion = this.json.kap?.macosVersion;
-    }
+    this.isBuiltIn = Boolean(builtIn);
+    this.pluginPath = builtIn ? '' : path.join(pluginsDirectory(), 'node_modules', pluginName);
 
     try {
-      this.content = require(this.pluginPath);
+      if (builtIn) {
+        this.content = builtIn;
+      } else {
+        this.json = readPluginPackageJson(this.pluginPath);
+        this.link = getLink(this.json);
+
+        // Keeping for backwards compatibility
+        this.kapVersion = (this.json as any).kap?.version ?? (this.json as any).kapVersion;
+
+        // Plugins are CommonJS packages living outside the (ESM) app bundle
+        const pluginRequire = createRequire(path.join(pluginsDirectory(), 'package.json'));
+        this.content = pluginRequire(this.pluginPath) as KapPlugin;
+      }
+
       this.config = new PluginConfig(pluginName, this.allServices);
       this.hasConfig = this.allServices.some(({config = {}}) => Object.keys(config).length > 0);
 
       if (this.content.didConfigChange && typeof this.content.didConfigChange === 'function') {
-        this.config.onDidAnyChange((newValue, oldValue) => this.content.didConfigChange?.(newValue, oldValue, this.config));
+        this.config.onDidAnyChange(async (newValue, oldValue) =>
+          this.content.didConfigChange?.(newValue, oldValue, this.config),
+        );
       }
     } catch (error) {
       showError(error as any, {title: `Something went wrong while loading “${pluginName}”`, plugin: this});
@@ -113,7 +190,11 @@ export class InstalledPlugin extends BasePlugin {
   }
 
   get isSymLink() {
-    return fs.lstatSync(this.pluginPath).isSymbolicLink();
+    try {
+      return !this.isBuiltIn && fs.lstatSync(this.pluginPath).isSymbolicLink();
+    } catch {
+      return false;
+    }
   }
 
   get shareServices() {
@@ -129,11 +210,7 @@ export class InstalledPlugin extends BasePlugin {
   }
 
   get allServices() {
-    return [
-      ...this.shareServices,
-      ...this.editServices,
-      ...this.recordServices
-    ];
+    return [...this.shareServices, ...this.editServices, ...this.recordServices];
   }
 
   get isValid() {
@@ -144,7 +221,7 @@ export class InstalledPlugin extends BasePlugin {
     return this.recordServices.map(service => ({
       ...service,
       isEnabled: recordPluginServiceState.get(this.getRecordServiceKey(service), false),
-      setEnabled: this.getSetEnableFunction(service)
+      setEnabled: this.getSetEnableFunction(service),
     }));
   }
 
@@ -152,11 +229,9 @@ export class InstalledPlugin extends BasePlugin {
     recordPluginServiceState.set(this.getRecordServiceKey(service), true);
   };
 
-  openConfig = () => windowManager.config?.open(this.name);
+  openConfig = async () => windowManager.config?.open(this.name);
 
-  openConfigInEditor = () => {
-    return this.config.openInEditor();
-  };
+  openConfigInEditor = async () => this.config.openInEditor();
 
   private readonly getSetEnableFunction = (service: RecordService) => async (enabled: boolean) => {
     const isEnabled = recordPluginServiceState.get(this.getRecordServiceKey(service), false);
@@ -196,12 +271,11 @@ export class InstalledPlugin extends BasePlugin {
 export class NpmPlugin extends BasePlugin {
   isInstalled = false;
 
-  constructor(json: readPkg.NormalizedPackageJson, kap: {version?: string; macosVersion?: string} = {}) {
+  constructor(json: PluginPackageJson, kap: {version?: string} = {}) {
     super(json.name);
 
     this.json = json;
     this.kapVersion = kap.version;
-    this.macosVersion = kap.macosVersion;
-    this.link = this.json.homepage ?? this.json.links?.homepage;
+    this.link = getLink(json);
   }
 }

@@ -1,19 +1,17 @@
-'use strict';
-import path from 'path';
+import path from 'node:path';
+
 import {supportedVideoExtensions} from '../common/constants';
 import {Video} from '../video';
 
-const fileExtensions = supportedVideoExtensions.map(ext => `.${ext}`);
+const fileExtensions = new Set(supportedVideoExtensions.map(extension => `.${extension}`));
 
-export const openFiles = async (...filePaths: string[]) => {
-  return Promise.all(
+export const openFiles = async (...filePaths: string[]) =>
+  Promise.all(
     filePaths
-      .filter(filePath => fileExtensions.includes(path.extname(filePath).toLowerCase()))
-      .map(async filePath => {
-        return Video.getOrCreate({
-          filePath
-        }).openEditorWindow();
-      })
+      .filter(filePath => fileExtensions.has(path.extname(filePath).toLowerCase()))
+      .map(async filePath =>
+        Video.getOrCreate({
+          filePath,
+        }).openEditorWindow(),
+      ),
   );
-};
-

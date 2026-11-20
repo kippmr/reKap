@@ -1,29 +1,29 @@
+import type {Format} from '../common/types';
+import type {Schema} from '../utils/ajv';
+import type {EditServiceContext, RecordServiceContext, ShareServiceContext} from './service-context';
 
-import PCancelable from 'p-cancelable';
-import {Format} from '../common/types';
-import {Schema} from '../utils/ajv';
-import {EditServiceContext, RecordServiceContext, ShareServiceContext} from './service-context';
+// An action may return a promise with a `.cancel()` method, which is called when the export is canceled
+export type ServiceActionResult = PromiseLike<void> & {cancel?: () => void};
 
-export interface Service<Config = any> {
+export type Service<Config = any> = {
   title: string;
   configDescription?: string;
   config?: {[P in keyof Config]: Schema};
-}
+};
 
-export interface ShareService<Config = any> extends Service<Config> {
+export type ShareService<Config = any> = {
   formats: Format[];
-  action: (context: ShareServiceContext) => PromiseLike<void> | PCancelable<void>;
-}
+  action: (context: ShareServiceContext) => ServiceActionResult;
+} & Service<Config>;
 
-export interface EditService<Config = any> extends Service<Config> {
-  action: (context: EditServiceContext) => PromiseLike<void> | PCancelable<void>;
-}
+export type EditService<Config = any> = {
+  action: (context: EditServiceContext) => ServiceActionResult;
+} & Service<Config>;
 
 export type RecordServiceHook = 'willStartRecording' | 'didStartRecording' | 'didStopRecording';
 
-export type RecordService<Config = any> = Service<Config> & {
-  [key in RecordServiceHook]: ((context: RecordServiceContext<any>) => PromiseLike<void>) | undefined;
-} & {
-  willEnable?: () => PromiseLike<boolean>;
-  cleanUp?: (persistedState: Record<string, unknown>) => void;
-};
+export type RecordService<Config = any> = Service<Config> &
+  Record<RecordServiceHook, ((context: RecordServiceContext<any>) => PromiseLike<void>) | undefined> & {
+    willEnable?: () => PromiseLike<boolean>;
+    cleanUp?: (persistedState: Record<string, unknown>) => void;
+  };

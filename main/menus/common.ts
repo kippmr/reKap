@@ -1,72 +1,68 @@
-import delay from 'delay';
+import process from 'node:process';
+import {setTimeout as delay} from 'node:timers/promises';
+
 import {app, dialog} from 'electron';
-import {openNewGitHubIssue} from 'electron-util';
-import macosRelease from '../utils/macos-release';
+
 import {supportedVideoExtensions} from '../common/constants';
-import {getCurrentMenuItem, MenuItemId} from './utils';
+import {openNewGitHubIssue} from '../utils/errors';
 import {openFiles} from '../utils/open-files';
 import {windowManager} from '../windows/manager';
+import {getCurrentMenuItem, MenuItemId} from './utils';
 
 export const getPreferencesMenuItem = () => ({
   id: MenuItemId.preferences,
   label: 'Preferences…',
   accelerator: 'Command+,',
-  click: () => windowManager.preferences?.open()
+  click: async () => windowManager.preferences?.open(),
 });
 
 export const getAboutMenuItem = () => ({
   id: MenuItemId.about,
   label: `About ${app.name}`,
-  click: () => {
+  click() {
     windowManager.cropper?.close();
-    app.focus();
+    app.focus({steal: true});
     app.showAboutPanel();
-  }
+  },
 });
 
 export const getOpenFileMenuItem = () => ({
   id: MenuItemId.openVideo,
   label: 'Open Video…',
   accelerator: 'Command+O',
-  click: async () => {
+  async click() {
     windowManager.cropper?.close();
 
     await delay(200);
 
-    app.focus();
+    app.focus({steal: true});
     const {canceled, filePaths} = await dialog.showOpenDialog({
       filters: [{name: 'Videos', extensions: supportedVideoExtensions}],
-      properties: ['openFile', 'multiSelections']
+      properties: ['openFile', 'multiSelections'],
     });
 
     if (!canceled && filePaths) {
       openFiles(...filePaths);
     }
-  }
+  },
 });
 
 export const getExportHistoryMenuItem = () => ({
   label: 'Export History',
-  click: () => windowManager.exports?.open(),
+  click: async () => windowManager.exports?.open(),
   enabled: getCurrentMenuItem(MenuItemId.exportHistory)?.enabled ?? false,
-  id: MenuItemId.exportHistory
+  id: MenuItemId.exportHistory,
 });
 
 export const getSendFeedbackMenuItem = () => ({
   id: MenuItemId.sendFeedback,
   label: 'Send Feedback…',
   click() {
-    openNewGitHubIssue({
-      user: 'wulkano',
-      repo: 'kap',
-      body: issueBody
-    });
-  }
+    openNewGitHubIssue({body: getIssueBody()});
+  },
 });
 
-const release = macosRelease();
-
-const issueBody = `
+const getIssueBody = () => `
 <!--
 Thank you for helping us test Kap. Your feedback helps us make Kap better for everyone!
 
@@ -78,7 +74,7 @@ Expected behavior:    How you expected Kap to behave.
 Workaround:           A workaround for the issue if you've found on. (this will help others experiencing the same issue!)
 -->
 
-**macOS version:**    ${release.name} (${release.version})
+**macOS version:**    ${process.getSystemVersion()}
 **Kap version:**      ${app.getVersion()}
 
 #### Steps to reproduce
@@ -91,4 +87,3 @@ Workaround:           A workaround for the issue if you've found on. (this will 
 
 <!-- If you have additional information, enter it below. -->
 `;
-

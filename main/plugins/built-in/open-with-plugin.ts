@@ -1,46 +1,86 @@
-import {ShareServiceContext} from '../service-context';
-import path from 'path';
-import {getFormatExtension} from '../../common/constants';
-import {Format} from '../../common/types';
+import {EventEmitter} from 'node:events';
 
-const {getAppsThatOpenExtension, openFileWithApp} = require('mac-open-with');
+import log from 'electron-log/main';
+
+import {getFormatExtension} from '../../common/constants';
+import {Format, type App} from '../../common/types';
+import {runJson} from '../../utils/helper';
+import type {ShareServiceContext} from '../service-context';
 
 const action = async (context: ShareServiceContext & {appUrl: string}) => {
   const filePath = await context.filePath();
-  openFileWithApp(filePath, context.appUrl);
+  await runJson(['open-with', filePath, '--app', context.appUrl]);
 };
 
-export interface App {
-  url: string;
-  isDefault: boolean;
-  icon: string;
-  name: string;
-}
+const openWithFormats = [Format.mp4, Format.gif, Format.apng, Format.webm, Format.av1, Format.hevc];
 
-const getAppsForFormat = (format: Format) => {
-  return (getAppsThatOpenExtension.sync(getFormatExtension(format)) as App[])
-    .map(app => ({...app, name: decodeURI(path.parse(app.url).name)}))
+// Format -> applications that can open it. Filled in the background by `loadOpenWithApps()`.
+export const apps = new Map<Format, App[]>();
+
+// Emits `updated` when `apps` has been (re)loaded
+export const openWithEvents = new EventEmitter<{updated: []}>();
+
+const getAppsForExtension = async (extension: string): Promise<App[]> => {
+  type HelperApp = {
+    bundleId?: string;
+    isDefault: boolean;
+    name: string;
+    path: string;
+    url: string;
+    icon?: string;
+  };
+  const result = await runJson<{apps: HelperApp[]}>(['open-with', '--extension', extension, '--icon-size', '32']);
+
+  return result.apps
     .filter(app => !['Kap', 'Kap Beta'].includes(app.name))
-    .sort((a, b) => {
-      if (a.isDefault !== b.isDefault) {
-        return Number(b.isDefault) - Number(a.isDefault);
-      }
-
-      return Number(b.name === 'Gifski') - Number(a.name === 'Gifski');
-    });
+    .map(({url, isDefault, name, icon}) => ({
+      url,
+      isDefault,
+      name,
+      icon: icon ? `data:image/png;base64,${icon}` : '',
+    }))
+    .toSorted((a, b) =>
+      a.isDefault === b.isDefault
+        ? Number(b.name === 'Gifski') - Number(a.name === 'Gifski')
+        : Number(b.isDefault) - Number(a.isDefault),
+    );
 };
 
-const appsForFormat = (['mp4', 'gif', 'apng', 'webm', 'av1', 'hevc'] as Format[])
-  .map(format => ({
-    format,
-    apps: getAppsForFormat(format)
-  }))
-  .filter(({apps}) => apps.length > 0);
+export const loadOpenWithApps = async () => {
+  // Several formats share an extension (mp4, hevc and av1 are all `.mp4`): ask once per extension
+  const extensions = [...new Set(openWithFormats.map(format => getFormatExtension(format)))];
 
-export const apps = new Map(appsForFormat.map(({format, apps}) => [format, apps]));
+  const results = new Map(
+    await Promise.all(
+      extensions.map(async extension => {
+        try {
+          return [extension, await getAppsForExtension(extension)] as const;
+        } catch (error) {
+          log.warn(`Could not list the applications that open .${extension}`, error);
+          return [extension, [] as App[]] as const;
+        }
+      }),
+    ),
+  );
 
-export const shareServices = [{
-  title: 'Open With',
-  formats: [...apps.keys()],
-  action
-}];
+  apps.clear();
+
+  for (const format of openWithFormats) {
+    const formatApps = results.get(getFormatExtension(format)) ?? [];
+
+    if (formatApps.length > 0) {
+      apps.set(format, formatApps);
+    }
+  }
+
+  openWithEvents.emit('updated');
+};
+
+// The service is listed for a format only once an application is known for it (see remote-states/editor-options.ts)
+export const shareServices = [
+  {
+    title: 'Open With',
+    formats: openWithFormats,
+    action,
+  },
+] as any[];

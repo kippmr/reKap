@@ -1,18 +1,18 @@
-import {Notification, NotificationConstructorOptions, NotificationAction, app} from 'electron';
+import {Notification, app, type NotificationConstructorOptions, type NotificationAction} from 'electron';
 
 // Need to persist the notifications, otherwise it is garbage collected and the actions don't trigger
 // https://github.com/electron/electron/issues/12690
 const notifications = new Set<Notification>();
 
-interface Action extends NotificationAction {
+type Action = {
   action?: () => void | Promise<void>;
-}
+} & NotificationAction;
 
-interface NotificationOptions extends NotificationConstructorOptions {
+type NotificationOptions = {
   actions?: Action[];
   click?: () => void | Promise<void>;
   show?: boolean;
-}
+} & NotificationConstructorOptions;
 
 type NotificationPromise = Promise<void> & {
   show: () => void;
@@ -35,11 +35,7 @@ export const notify = (options: NotificationOptions): NotificationPromise => {
       notification.on('action', (_, index) => {
         const button = options.actions?.[index];
 
-        if (button?.action && typeof button?.action === 'function') {
-          resolve(button?.action?.());
-        } else {
-          resolve(index);
-        }
+        resolve(button?.action && typeof button?.action === 'function' ? button?.action?.() : index);
       });
     }
 
@@ -48,9 +44,10 @@ export const notify = (options: NotificationOptions): NotificationPromise => {
     });
   });
 
-  promise.then(() => {
+  (async () => {
+    await promise;
     notifications.delete(notification);
-  });
+  })();
 
   (promise as NotificationPromise).show = () => {
     notification.show();
@@ -67,4 +64,4 @@ export const notify = (options: NotificationOptions): NotificationPromise => {
   return promise as NotificationPromise;
 };
 
-notify.simple = (text: string) => notify({title: app.name, body: text});
+notify.simple = async (text: string) => notify({title: app.name, body: text});

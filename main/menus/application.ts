@@ -1,16 +1,32 @@
-import {appMenu} from 'electron-util';
-import {getAboutMenuItem, getExportHistoryMenuItem, getOpenFileMenuItem, getPreferencesMenuItem, getSendFeedbackMenuItem} from './common';
-import {MenuItemId, MenuOptions} from './utils';
+import {app} from 'electron';
 
-const getAppMenuItem = () => {
-  const appMenuItem = appMenu([getPreferencesMenuItem()]);
+import {
+  getAboutMenuItem,
+  getExportHistoryMenuItem,
+  getOpenFileMenuItem,
+  getPreferencesMenuItem,
+  getSendFeedbackMenuItem,
+} from './common';
+import {MenuItemId, type MenuOptions} from './utils';
 
-  // @ts-expect-error
-  appMenuItem.submenu[0] = getAboutMenuItem();
-  return {...appMenuItem, id: MenuItemId.app};
-};
+const getAppMenuItem = (): MenuOptions[number] => ({
+  id: MenuItemId.app,
+  label: app.name,
+  submenu: [
+    getAboutMenuItem(),
+    {type: 'separator'},
+    getPreferencesMenuItem(),
+    {type: 'separator'},
+    {role: 'services'},
+    {type: 'separator'},
+    {role: 'hide'},
+    {role: 'hideOthers'},
+    {role: 'unhide'},
+    {type: 'separator'},
+    {role: 'quit'},
+  ],
+});
 
-// eslint-disable-next-line unicorn/prevent-abbreviations
 export const defaultApplicationMenu = (): MenuOptions => [
   getAppMenuItem(),
   {
@@ -19,48 +35,47 @@ export const defaultApplicationMenu = (): MenuOptions => [
     submenu: [
       getOpenFileMenuItem(),
       {
-        type: 'separator'
+        type: 'separator',
       },
       {
-        role: 'close'
-      }
-    ]
+        role: 'close',
+      },
+    ],
   },
   {
     role: 'editMenu',
-    id: MenuItemId.edit
+    id: MenuItemId.edit,
   },
   {
     role: 'windowMenu',
     id: MenuItemId.window,
     submenu: [
       {
-        role: 'minimize'
+        role: 'minimize',
       },
       {
-        role: 'zoom'
+        role: 'zoom',
       },
       {
-        type: 'separator'
+        type: 'separator',
       },
       getExportHistoryMenuItem(),
       {
-        type: 'separator'
+        type: 'separator',
       },
       {
-        role: 'front'
-      }
-    ]
+        role: 'front',
+      },
+    ],
   },
   {
     id: MenuItemId.help,
     label: 'Help',
     role: 'help',
-    submenu: [getSendFeedbackMenuItem()]
-  }
+    submenu: [getSendFeedbackMenuItem()],
+  },
 ];
 
-// eslint-disable-next-line unicorn/prevent-abbreviations
 export const customApplicationMenu = (modifier: (defaultMenu: ReturnType<typeof defaultApplicationMenu>) => void) => {
   const menu = defaultApplicationMenu();
   modifier(menu);

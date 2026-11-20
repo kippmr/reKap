@@ -1,14 +1,11 @@
-'use strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
-import {BrowserWindow, dialog} from 'electron';
-import {ShareServiceContext} from '../service-context';
+import {dialog, Notification, shell, type BrowserWindow} from 'electron';
+
 import {settings} from '../../common/settings';
-import makeDir from 'make-dir';
 import {Format} from '../../common/types';
-import path from 'path';
-
-const {Notification, shell} = require('electron');
-const cpFile = require('cp-file');
+import type {ShareServiceContext} from '../service-context';
 
 const action = async (context: ShareServiceContext & {targetFilePath: string}) => {
   const temporaryFilePath = await context.filePath();
@@ -20,11 +17,11 @@ const action = async (context: ShareServiceContext & {targetFilePath: string}) =
 
   // Copy the file, so we can still use the temporary source for future exports
   // The temporary file will be cleaned up on app exit, or automatic system cleanup
-  await cpFile(temporaryFilePath, context.targetFilePath);
+  await fs.promises.copyFile(temporaryFilePath, context.targetFilePath, fs.constants.COPYFILE_FICLONE);
 
   const notification = new Notification({
     title: 'File saved successfully!',
-    body: 'Click to show the file in Finder'
+    body: 'Click to show the file in Finder',
   });
 
   notification.on('click', () => {
@@ -36,18 +33,11 @@ const action = async (context: ShareServiceContext & {targetFilePath: string}) =
 
 const saveFile = {
   title: 'Save to Disk',
-  formats: [
-    'gif',
-    'mp4',
-    'webm',
-    'apng',
-    'av1',
-    'hevc'
-  ],
-  action
+  formats: ['gif', 'mp4', 'webm', 'apng', 'av1', 'hevc'],
+  action,
 };
 
-export const shareServices = [saveFile];
+export const shareServices = [saveFile] as any[];
 
 const filterMap = new Map([
   [Format.mp4, [{name: 'Movies', extensions: ['mp4']}]],
@@ -55,28 +45,21 @@ const filterMap = new Map([
   [Format.gif, [{name: 'Images', extensions: ['gif']}]],
   [Format.apng, [{name: 'Images', extensions: ['apng']}]],
   [Format.av1, [{name: 'Movies', extensions: ['mp4']}]],
-  [Format.hevc, [{name: 'Movies', extensions: ['mp4']}]]
+  [Format.hevc, [{name: 'Movies', extensions: ['mp4']}]],
 ]);
 
 let lastSavedDirectory: string;
 
-export const askForTargetFilePath = async (
-  window: BrowserWindow,
-  format: Format,
-  fileName: string
-) => {
+export const askForTargetFilePath = async (window: BrowserWindow | undefined, format: Format, fileName: string) => {
   const kapturesDir = settings.get('kapturesDir');
-  await makeDir(kapturesDir);
+  await fs.promises.mkdir(kapturesDir, {recursive: true});
 
   const defaultPath = path.join(lastSavedDirectory ?? kapturesDir, fileName);
 
   const filters = filterMap.get(format);
 
-  const {filePath} = await dialog.showSaveDialog(window, {
-    title: fileName,
-    defaultPath,
-    filters
-  });
+  const options = {title: fileName, defaultPath, filters};
+  const {filePath} = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options));
 
   if (filePath) {
     lastSavedDirectory = path.dirname(filePath);
