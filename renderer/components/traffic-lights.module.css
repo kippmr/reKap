@@ -1,0 +1,120 @@
+.traffic-lights {
+  display: flex;
+  align-items: center;
+  height: max-content;
+  margin-left: 12px;
+}
+
+.traffic-light {
+  border-radius: 100%;
+  height: 12px;
+  width: 12px;
+  background-color: #ddd;
+  margin-right: 8px;
+  position: relative;
+  -webkit-app-region: no-drag;
+}
+
+.traffic-light line,
+.traffic-light rect {
+  visibility: hidden;
+}
+
+.traffic-lights:hover line,
+.traffic-lights:hover rect {
+  visibility: visible;
+}
+
+.close line {
+  stroke: #580300;
+}
+
+.close circle {
+  stroke: #e24640;
+  fill: #ff6155;
+}
+
+.close:active circle {
+  fill: #c1483f;
+  stroke: #c1483f;
+}
+
+.close:active line {
+  stroke: #1e0101;
+}
+
+.minimize line {
+  stroke: #a66400;
+}
+
+.minimize circle {
+  stroke: #dfa023;
+  fill: #ffc008;
+}
+
+.minimize:active circle {
+  fill: #c0910a;
+  stroke: #c0910a;
+}
+
+.minimize:active line {
+  stroke: #5a2800;
+}
+
+.maximize rect {
+  fill: #006500;
+  stroke: #006500;
+}
+
+.maximize:active rect {
+  fill: #003200;
+  stroke: #003200;
+}
+
+.maximize circle {
+  stroke: #1bac2c;
+  fill: #16d137;
+}
+
+.maximize .background-rect {
+  stroke: #16d137;
+  fill: #16d137;
+}
+
+.maximize:active circle,
+.maximize:active .background-rect {
+  fill: #119b29;
+  stroke: #119b29;
+}
+
+.graphite .close circle,
+.graphite .minimize circle,
+.graphite .maximize circle {
+  fill: #8f8f94;
+  stroke: #606066;
+}
+
+.graphite .close line,
+.graphite .minimize line {
+  stroke: #27272c;
+}
+
+.maximize rect {
+  fill: #27272c;
+  stroke: #27272c;
+}
+
+.graphite .maximize .background-rect {
+  fill: #8f8f94;
+  stroke: #8f8f94;
+}
+
+.traffic-light.disabled circle {
+  fill: #6b6c6d;
+  stroke: #6b6c6d;
+}
+
+.traffic-light.disabled line,
+.traffic-light.disabled rect {
+  visibility: hidden;
+}

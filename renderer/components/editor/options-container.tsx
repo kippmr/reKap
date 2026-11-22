@@ -1,33 +1,27 @@
-import {useState, useEffect, useMemo} from 'react';
-import {createContainer} from 'unstated-next';
-import {debounce, DebouncedFunc} from 'lodash';
-
-import VideoMetadataContainer from './video-metadata-container';
-import VideoControlsContainer from './video-controls-container';
-import useEditorOptions, {EditorOptionsState} from 'hooks/editor/use-editor-options';
-import {Format, App} from 'common/types';
+import type {Format, App} from 'common/types';
+import useEditorOptions, {type EditorOptionsState} from 'hooks/editor/use-editor-options';
 import useEditorWindowState from 'hooks/editor/use-editor-window-state';
+import {useState, useEffect, useMemo} from 'react';
+import {debounce} from 'utils/debounce';
 
-type EditService = EditorOptionsState['editServices'][0];
+import {createContainer} from '../../utils/create-container';
+import VideoControlsContainer from './video-controls-container';
+import VideoMetadataContainer from './video-metadata-container';
 
-type SharePlugin = {
-  pluginName: string;
-  serviceTitle: string;
-  app?: App;
-};
-
-const isFormatMuted = (format: Format) => ['gif', 'apng'].includes(format);
+const isFormatMuted = (format: Format | undefined) => format !== undefined && ['gif', 'apng'].includes(format);
 
 const useOptions = () => {
+  type SharePlugin = {
+    pluginName: string;
+    serviceTitle: string;
+    app?: App;
+  };
+  type EditService = EditorOptionsState['editServices'][0];
   const {fps: originalFps} = useEditorWindowState();
   const {
-    state: {
-      formats,
-      fpsHistory,
-      editServices
-    },
+    state: {formats, fpsHistory, editServices},
     updateFpsUsage,
-    isLoading
+    isLoading,
   } = useEditorOptions();
 
   const metadata = VideoMetadataContainer.useContainer();
@@ -44,7 +38,7 @@ const useOptions = () => {
 
   const debouncedUpdateFpsUsage = useMemo(() => {
     if (!updateFpsUsage) {
-      return;
+      return undefined;
     }
 
     return debounce(updateFpsUsage, 1000);
@@ -52,7 +46,9 @@ const useOptions = () => {
 
   const updateFps = (newFps: number, formatName = format) => {
     setFps(newFps);
-    debouncedUpdateFpsUsage?.({format: formatName, fps: newFps});
+    if (formatName) {
+      debouncedUpdateFpsUsage?.({format: formatName, fps: newFps});
+    }
   };
 
   const updateSharePlugin = (plugin: SharePlugin) => {
@@ -60,7 +56,7 @@ const useOptions = () => {
   };
 
   const updateFormat = (formatName: Format) => {
-    debouncedUpdateFpsUsage.flush();
+    debouncedUpdateFpsUsage?.flush();
 
     if (metadata.hasAudio) {
       if (isFormatMuted(formatName) && !isFormatMuted(format)) {
@@ -72,20 +68,22 @@ const useOptions = () => {
     }
 
     const formatOption = formats.find(f => f.format === formatName);
-    const selectedSharePlugin = formatOption.plugins.find(plugin => {
-      return (
-        plugin.pluginName === sharePlugin.pluginName &&
-        plugin.title === sharePlugin.serviceTitle &&
-        (plugin.apps?.some(app => app.url === sharePlugin.app?.url) ?? true)
-      );
-    }) ?? formatOption.plugins.find(plugin => plugin.pluginName !== '_openWith');
+    const selectedSharePlugin =
+      formatOption?.plugins.find(
+        plugin =>
+          plugin.pluginName === sharePlugin?.pluginName &&
+          plugin.title === sharePlugin?.serviceTitle &&
+          (plugin.apps?.some(app => app.url === sharePlugin?.app?.url) ?? true),
+      ) ?? formatOption?.plugins.find(plugin => plugin.pluginName !== '_openWith');
 
     setFormat(formatName);
-    setSharePlugin({
-      pluginName: selectedSharePlugin.pluginName,
-      serviceTitle: selectedSharePlugin.title,
-      app: selectedSharePlugin.apps ? sharePlugin.app : undefined
-    });
+    setSharePlugin(
+      selectedSharePlugin && {
+        pluginName: selectedSharePlugin.pluginName,
+        serviceTitle: selectedSharePlugin.title,
+        app: selectedSharePlugin.apps ? sharePlugin?.app : undefined,
+      },
+    );
     updateFps(Math.min(originalFps, fpsHistory[formatName]), formatName);
   };
 
@@ -95,16 +93,23 @@ const useOptions = () => {
     }
 
     const firstFormat = formats[0];
+
+    if (!firstFormat) {
+      return;
+    }
+
     const formatName = firstFormat.format;
 
     setFormat(formatName);
 
     const firstPlugin = firstFormat.plugins.find(plugin => plugin.pluginName !== '_openWith');
 
-    setSharePlugin(firstPlugin && {
-      pluginName: firstPlugin.pluginName,
-      serviceTitle: firstPlugin.title
-    });
+    setSharePlugin(
+      firstPlugin && {
+        pluginName: firstPlugin.pluginName,
+        serviceTitle: firstPlugin.title,
+      },
+    );
 
     updateFps(Math.min(originalFps, fpsHistory[formatName]), formatName);
   }, [isLoading]);
@@ -112,14 +117,16 @@ const useOptions = () => {
   useEffect(() => {
     setWidth(metadata.width);
     setHeight(metadata.height);
-  }, [metadata]);
+  }, [metadata.width, metadata.height]);
 
   useEffect(() => {
     if (!editPlugin) {
       return;
     }
 
-    const newPlugin = editServices.find(service => service.pluginName === editPlugin.pluginName && service.title === editPlugin.title);
+    const newPlugin = editServices.find(
+      service => service.pluginName === editPlugin.pluginName && service.title === editPlugin.title,
+    );
     setEditPlugin(newPlugin);
   }, [editServices]);
 
@@ -142,7 +149,7 @@ const useOptions = () => {
     updateFps,
     updateFormat,
     setEditPlugin,
-    setDimensions
+    setDimensions,
   };
 };
 

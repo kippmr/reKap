@@ -1,0 +1,35 @@
+.container {
+  width: 24px;
+  height: 24px;
+  animation: spin 3s linear infinite;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(720deg);
+  }
+
+  100% {
+    transform: rotate(1080deg);
+  }
+}
+
+.progress {
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.circle {
+  stroke-dasharray: var(--circumference) var(--circumference);
+  stroke-dashoffset: var(--offset);
+}
+
+.animated {
+  transition: stroke-dashoffset 0.35s;
+}

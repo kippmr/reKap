@@ -1,0 +1,49 @@
+.title-bar {
+  height: 36px;
+  padding: 6px 12px 6px 0px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  -webkit-app-region: drag;
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.right {
+  display: flex;
+  height: 100%;
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  background: #666666;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.button {
+  height: 24px;
+  color: white;
+  padding: 4px 8px;
+  background: #666666;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.button:active,
+.icon:active {
+  background: hsla(0, 0%, 100%, 0.2);
+  outline: none;
+}

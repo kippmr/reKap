@@ -1,33 +1,24 @@
 import {useCallback} from 'react';
 
-interface UseConfirmationOptions {
+type UseConfirmationOptions = {
   message: string;
   detail?: string;
   confirmButtonText: string;
   cancelButtonText?: string;
-}
+};
 
-export const useConfirmation = (
-  callback: () => void,
-  options: UseConfirmationOptions
-) => {
-  return useCallback(() => {
-    const {dialog, remote} = require('electron-util').api;
-
-    const buttonIndex = dialog.showMessageBoxSync(remote.getCurrentWindow(), {
+export const useConfirmation = (callback: () => void, options: UseConfirmationOptions) =>
+  useCallback(async () => {
+    const {response} = await globalThis.kap.dialog.showMessageBox({
       type: 'question',
-      buttons: [
-        options.confirmButtonText,
-        options.cancelButtonText ?? 'Cancel'
-      ],
+      buttons: [options.confirmButtonText, options.cancelButtonText ?? 'Cancel'],
       defaultId: 0,
       cancelId: 1,
       message: options.message,
-      detail: options.detail
+      detail: options.detail,
     });
 
-    if (buttonIndex === 0) {
+    if (response === 0) {
       callback();
     }
   }, [callback]);
-};

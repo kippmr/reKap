@@ -1,0 +1,87 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  contain: layout style;
+  touch-action: none;
+}
+
+.dim {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: #000;
+  opacity: 0.5;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+  transition:
+    opacity 0.5s ease-in-out,
+    transform 0.2s ease-out;
+}
+
+.recording .dim {
+  opacity: 0.1;
+}
+
+.not-ready .dim {
+  opacity: 0;
+}
+
+.picking .dim {
+  cursor: crosshair;
+}
+
+.no-transition .dim {
+  transition: opacity 0.5s ease-in-out;
+}
+
+.selection {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  outline: 1px solid white;
+  contain: layout style;
+  will-change: transform;
+  transition:
+    transform 0.2s ease-out,
+    width 0.2s ease-out,
+    height 0.2s ease-out;
+}
+
+.no-transition .selection {
+  transition: none;
+}
+
+.selection:before {
+  content: '';
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  outline: 1px dashed black;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.cropper {
+  flex: 1;
+  z-index: 6;
+}
+
+.dimensions {
+  position: fixed;
+  top: 0;
+  left: 0;
+  padding: 10px;
+  display: none;
+  pointer-events: none;
+  will-change: transform;
+  font-size: 0.6rem;
+  text-shadow: 1px 1px 0 #fff;
+}
+
+.dimensions.visible {
+  display: block;
+}

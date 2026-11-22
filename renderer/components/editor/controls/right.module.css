@@ -1,0 +1,21 @@
+.container {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  font-size: 12px;
+  padding: 0 16px;
+  color: white;
+  justify-content: flex-end;
+}
+
+.mute {
+  width: 24px;
+  height: 24px;
+  margin-left: 16px;
+}
+
+.time {
+  text-shadow: 1px 1px rgba(0, 0, 0, 0.1);
+  text-align: left;
+  width: 46px;
+}

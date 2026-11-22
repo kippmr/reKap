@@ -1,0 +1,36 @@
+/* 8px handles, centred on the 1px outline of the selection */
+.handle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: white;
+  border: 1px solid gray;
+  top: calc(50% - 4px);
+  left: calc(50% - 4px);
+  z-index: 8;
+}
+
+.handle-top {
+  top: -5px;
+}
+
+.handle-bottom {
+  top: calc(100% - 4px);
+}
+
+.handle-left {
+  left: -5px;
+}
+
+.handle-right {
+  left: calc(100% - 4px);
+}
+
+.place-on-top {
+  z-index: 9;
+}
+
+.hide {
+  display: none;
+}

@@ -3,25 +3,28 @@ import useConversion from 'hooks/editor/use-conversion';
 import useConversionIdContext from 'hooks/editor/use-conversion-id';
 import {useConfirmation} from 'hooks/use-confirmation';
 import {useMemo} from 'react';
+
 import {useKeyboardAction} from '../../../hooks/use-keyboard-action';
 import ConversionDetails from './conversion-details';
 import TitleBar from './title-bar';
 import VideoPreview from './video-preview';
 
+import styles from './index.module.css';
+
 const dialogOptions = {
   message: 'Are you sure you want to discard this conversion?',
   detail: 'Any progress will be lost.',
-  confirmButtonText: 'Discard'
+  confirmButtonText: 'Discard',
 };
 
 const EditorConversionView = ({conversionId}: {conversionId: string}) => {
   const {setConversionId} = useConversionIdContext();
   const conversion = useConversion(conversionId);
 
-  const inProgress = conversion.state?.status === ExportStatus.inProgress;
+  const isInProgress = conversion.state?.status === ExportStatus.inProgress;
 
   const cancel = () => {
-    if (inProgress) {
+    if (isInProgress) {
       conversion.cancel();
     }
   };
@@ -33,14 +36,22 @@ const EditorConversionView = ({conversionId}: {conversionId: string}) => {
     setConversionId('');
   };
 
-  const finalCancel = useMemo(() => inProgress ? safeCancel : () => { /* do nothing */ }, [inProgress]);
+  const finalCancel = useMemo(
+    () =>
+      isInProgress
+        ? safeCancel
+        : () => {
+            /* do nothing */
+          },
+    [isInProgress],
+  );
 
   useKeyboardAction('Escape', finalCancel);
 
   const showInFolder = () => conversion.showInFolder();
 
   return (
-    <div className="editor-conversion-view">
+    <div className={styles.editorConversionView}>
       <TitleBar
         conversion={conversion.state}
         cancel={cancelAndGoBack}
@@ -50,18 +61,10 @@ const EditorConversionView = ({conversionId}: {conversionId: string}) => {
         retry={() => {
           conversion.retry();
         }}
-        showInFolder={showInFolder}/>
-      <VideoPreview conversion={conversion.state} cancel={finalCancel} showInFolder={showInFolder}/>
-      <ConversionDetails conversion={conversion.state} showInFolder={showInFolder}/>
-      <style jsx>{`
-        .editor-conversion-view {
-          width: 370px;
-          display: flex;
-          flex-direction: column;
-          flex: 1;
-          -webkit-app-region: no-drag;
-        }
-      `}</style>
+        showInFolder={showInFolder}
+      />
+      <VideoPreview conversion={conversion.state} cancel={finalCancel} showInFolder={showInFolder} />
+      <ConversionDetails conversion={conversion.state} showInFolder={showInFolder} />
     </div>
   );
 };

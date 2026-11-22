@@ -1,0 +1,7 @@
+.editor-conversion-view {
+  width: 370px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  -webkit-app-region: no-drag;
+}

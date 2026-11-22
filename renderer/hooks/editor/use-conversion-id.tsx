@@ -1,39 +1,39 @@
-import {CreateExportOptions} from 'common/types';
-import {ipcRenderer} from 'electron-better-ipc';
-import {createContext, PropsWithChildren, useContext, useMemo, useState} from 'react';
+import type {CreateExportOptions} from 'common/types';
+import {createContext, type PropsWithChildren, useContext, useMemo, useState} from 'react';
 
-const ConversionIdContext = createContext<{
-  conversionId: string;
+type ConversionIdContextValue = {
+  conversionId: string | undefined;
   setConversionId: (id: string) => void;
   startConversion: (options: CreateExportOptions) => Promise<void>;
-}>(undefined);
+};
 
-let savedConversionId: string;
+const ConversionIdContext = createContext<ConversionIdContextValue>({
+  conversionId: undefined,
+  setConversionId() {},
+  async startConversion() {},
+});
 
-export const ConversionIdContextProvider = (props: PropsWithChildren<Record<string, unknown>>) => {
+let savedConversionId: string | undefined;
+
+export const ConversionIdContextProvider = (props: PropsWithChildren) => {
   const [conversionId, setConversionId] = useState<string>();
 
-  const startConversion = async (options: CreateExportOptions) => {
-    const id = await ipcRenderer.callMain<CreateExportOptions, string>('create-export', options);
-    setConversionId(id);
-  };
-
-  const updateConversionId = (id: string) => {
-    savedConversionId = savedConversionId || id;
-    setConversionId(id || savedConversionId);
-  };
-
-  const value = useMemo(() => ({
-    conversionId,
-    setConversionId: updateConversionId,
-    startConversion
-  }), [conversionId, setConversionId]);
-
-  return (
-    <ConversionIdContext.Provider value={value}>
-      {props.children}
-    </ConversionIdContext.Provider>
+  const value = useMemo(
+    () => ({
+      conversionId,
+      setConversionId(id: string) {
+        savedConversionId ||= id;
+        setConversionId(id || savedConversionId);
+      },
+      async startConversion(options: CreateExportOptions) {
+        const id = await globalThis.kap.exports.create(options);
+        setConversionId(id);
+      },
+    }),
+    [conversionId],
   );
+
+  return <ConversionIdContext.Provider value={value}>{props.children}</ConversionIdContext.Provider>;
 };
 
 const useConversionIdContext = () => useContext(ConversionIdContext);

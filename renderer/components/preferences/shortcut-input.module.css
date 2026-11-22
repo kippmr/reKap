@@ -1,0 +1,86 @@
+.key {
+  color: var(--title-color);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 500;
+  font-size: 12px;
+  background: var(--shortcut-key-background);
+  border-radius: 4px 4px 4px 4px;
+  border: 1px solid var(--shortcut-key-border);
+  height: 20px;
+  padding: 0 5px;
+  margin-right: 2px;
+  box-sizing: border-box;
+  box-shadow: var(--shortcut-box-shadow);
+}
+
+.shortcut-input {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.dropdown {
+  cursor: default;
+}
+
+.box {
+  position: relative;
+  padding: 1px 1px;
+  background: var(--input-background-color);
+  border-radius: 3px;
+  border: 1px solid var(--input-border-color);
+  min-width: 96px;
+  cursor: text;
+  display: flex;
+  height: 24px;
+  box-sizing: border-box;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.key-container {
+  display: flex;
+}
+
+.box:focus-within {
+  border-color: var(--input-focus-border-color);
+}
+
+.input {
+  display: inline-block;
+  width: 1px;
+  outline: none !important;
+  border: none;
+  background: transparent;
+  color: var(--title-color);
+}
+
+.invalid:focus-within {
+  border-color: red;
+}
+
+.clear {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--input-background-color);
+  border-radius: 3px 3px 3px 3px;
+  padding: 1px 3px;
+  border: 1px solid var(--input-border-color);
+  margin-left: 8px;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.clear:focus {
+  border-color: var(--kap);
+}
+
+.clear:hover {
+  --icon-color: var(--navigation-item-hover-color);
+}

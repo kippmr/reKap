@@ -1,0 +1,31 @@
+/*
+The global stylesheet already sets the root font size, the size and font of
+`body` / `.cover-window`, their flex column layout and the `shake` animation.
+*/
+html {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+
+:root {
+  --background-color: #ffffff;
+  --button-color: var(--kap);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:root {
+    --background-color: #313234;
+    --button-color: #2182f0;
+  }
+}
+
+.cover-window {
+  background-color: var(--background-color);
+  z-index: -2;
+  font-size: 1.4rem;
+  line-height: 1.5em;
+  letter-spacing: -0.01rem;
+  cursor: default;
+}

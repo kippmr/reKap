@@ -1,10 +1,10 @@
 import {useEffect} from 'react';
-import {ipcRenderer} from 'electron-better-ipc';
 
+// Windows are created hidden: tell main the page has something to show
 export const useShowWindow = (show: boolean) => {
   useEffect(() => {
     if (show) {
-      ipcRenderer.callMain('kap-window-mount');
+      globalThis.kap.window.ready();
     }
   }, [show]);
 };

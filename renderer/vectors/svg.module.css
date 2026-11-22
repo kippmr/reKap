@@ -1,0 +1,27 @@
+/* `--svg-*` are set per icon by ./svg.tsx */
+.icon {
+  fill: var(--svg-fill);
+  width: var(--svg-size);
+  height: var(--svg-size);
+}
+
+.icon:hover,
+.wrapper:focus .icon {
+  fill: var(--svg-hover-fill);
+}
+
+.wrapper {
+  position: relative;
+  width: var(--svg-size);
+  height: var(--svg-size);
+  outline: none;
+}
+
+.shadow {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.1));
+}
+
+.active,
+.active:hover {
+  fill: var(--svg-active-fill);
+}

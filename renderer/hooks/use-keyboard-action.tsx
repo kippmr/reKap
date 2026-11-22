@@ -1,8 +1,15 @@
-import {DependencyList, useEffect, useMemo} from 'react';
+import {type DependencyList, useEffect, useMemo} from 'react';
 
-export const useKeyboardAction = (keyOrFilter: string | ((key: string, eventType: string) => boolean), action: () => void, deps: DependencyList = []) => {
-  const isArgFilter = typeof keyOrFilter === 'function';
-  const filter = useMemo(() => typeof keyOrFilter === 'function' ? keyOrFilter : (key: string) => key === keyOrFilter, [keyOrFilter]);
+export const useKeyboardAction = (
+  keyOrFilter: string | ((key: string, eventType: string) => boolean),
+  action: () => void,
+  dependencies: DependencyList = [],
+) => {
+  const isArgumentFilter = typeof keyOrFilter === 'function';
+  const filter = useMemo(
+    () => (typeof keyOrFilter === 'function' ? keyOrFilter : (key: string) => key === keyOrFilter),
+    [keyOrFilter],
+  );
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -12,7 +19,7 @@ export const useKeyboardAction = (keyOrFilter: string | ((key: string, eventType
     };
 
     document.addEventListener('keyup', handler);
-    if (isArgFilter) {
+    if (isArgumentFilter) {
       document.addEventListener('keydown', handler);
       document.addEventListener('keypress', handler);
     }
@@ -20,10 +27,12 @@ export const useKeyboardAction = (keyOrFilter: string | ((key: string, eventType
     return () => {
       document.removeEventListener('keyup', handler);
 
-      if (isArgFilter) {
-        document.removeEventListener('keypress', handler);
-        document.removeEventListener('keydown', handler);
+      if (!isArgumentFilter) {
+        return;
       }
+
+      document.removeEventListener('keypress', handler);
+      document.removeEventListener('keydown', handler);
     };
-  }, [...deps, filter, action]);
+  }, [...dependencies, filter, action]);
 };

@@ -1,0 +1,30 @@
+.plugin-title {
+  display: inline-block;
+  color: var(--kap);
+  cursor: pointer;
+}
+
+.plugin-title:hover {
+  text-decoration: underline;
+}
+
+.label {
+  color: gray;
+  padding-left: 8px;
+}
+
+.invalid {
+  height: 36px;
+  padding-right: 16px;
+  margin-right: 16px;
+  border-right: 1px solid var(--row-divider-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+}
+
+.config-icon {
+  margin-right: 16px;
+  display: flex;
+}

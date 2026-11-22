@@ -1,0 +1,56 @@
+/*
+The global stylesheet already sets the root font size, the size and font of
+`body` / `.cover-window`, their flex column layout and the `shake` animation.
+*/
+html {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+
+.cover-window {
+  background-color: var(--window-background-color);
+  font-size: 1.4rem;
+  line-height: 1.5em;
+  letter-spacing: -0.01rem;
+  cursor: default;
+}
+
+.overlay {
+  position: fixed;
+  z-index: 12;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transition: background-color 0.3s ease-in-out;
+  pointer-events: none;
+}
+
+.overlay.active {
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+:root {
+  --navigation-item-border-color: rgba(0, 0, 0, 0.1);
+  --navigation-item-box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  --navigation-item-box-shadow-active: var(--navigation-item-box-shadow);
+  --navigation-item-background: transparent;
+  --navigation-item-outline-active: none;
+  --navigation-item-active-border-color: rgba(0, 0, 0, 0.2);
+  --navigation-item-hover-color: rgba(0, 0, 0, 0.8);
+  --background-color: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:root {
+    --navigation-item-border-color: transparent;
+    --navigation-item-background: var(--input-background-color);
+    --navigation-item-box-shoadow-active: 0px 1px 2px 0px rgba(0, 0, 0, 0.03);
+    --navigation-item-outline-active: 1px solid rgba(0, 0, 0, 0.1);
+    --navigation-item-active-border-color: transparent;
+    --navigation-item-hover-color: rgba(255, 255, 255, 0.8);
+    --background-color: #222222;
+  }
+}

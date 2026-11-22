@@ -1,5 +1,5 @@
+import {type EditorWindowState} from 'common/types';
 import useWindowState from 'hooks/window-state';
-import {EditorWindowState} from 'common/types';
 
-const useEditorWindowState = () => useWindowState<EditorWindowState>();
+const useEditorWindowState = () => useWindowState() as EditorWindowState;
 export default useEditorWindowState;

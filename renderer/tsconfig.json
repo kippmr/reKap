@@ -1,41 +1,30 @@
 {
   "compilerOptions": {
-    "target": "es2019",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
-    "allowJs": true,
-    "skipLibCheck": true,
-    "strict": false,
-    "forceConsistentCasingInFileNames": true,
-    "noEmit": true,
-    "preserveSymlinks": true,
-    "esModuleInterop": true,
+    "target": "es2024",
+    "lib": ["dom", "dom.iterable", "es2024"],
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "esModuleInterop": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "jsx": "preserve",
-    "downlevelIteration": true,
-    "baseUrl": ".",
+    "jsx": "react-jsx",
+    "types": ["vite/client", "node"],
     "paths": {
       "utils/*": ["./utils/*"],
       "components/*": ["./components/*"],
       "containers/*": ["./containers/*"],
       "hooks/*": ["./hooks/*"],
       "common/*": ["./common/*"],
-      "vectors": ["./vectors"]
-    }
+      "vectors": ["./vectors"],
+      "vectors/*": ["./vectors/*"]
+    },
+    "incremental": true
   },
-  "exclude": [
-    "node_modules",
-    "common-remote-states"
-  ],
-  "include": [
-    "next-env.d.ts",
-    "**/*.ts",
-    "**/*.tsx"
-  ]
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "out", "vite.config.ts", "common/system-permissions.ts"]
 }

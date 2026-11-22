@@ -1,86 +1,148 @@
-import {createContainer} from 'unstated-next';
-import {useRef, useState, useEffect} from 'react';
+import {useMemo, useRef, useState, useSyncExternalStore} from 'react';
+
+import {createContainer} from '../../utils/create-container';
+
+// The playback position changes on every video frame. It lives outside React state so that only
+// the components that show it update, as often as they choose (see `useCurrentTime`).
+const createTimeStore = () => {
+  let time = 0;
+  const listeners = new Set<() => void>();
+
+  return {
+    get: () => time,
+    set: (newTime: number) => {
+      if (newTime === time) {
+        return;
+      }
+
+      time = newTime;
+
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+};
 
 const useVideoTime = () => {
-  const videoRef = useRef<HTMLVideoElement>();
+  const videoRef = useRef<HTMLVideoElement | undefined>(undefined);
+  const timeStore = useMemo(() => createTimeStore(), []);
 
   const [startTime, setStartTime] = useState(0);
   const [endTime, setEndTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [currentTime, setCurrentTime] = useState(0);
 
-  const setVideoRef = (video: HTMLVideoElement) => {
-    videoRef.current = video;
-  };
+  // For the callbacks that run outside of a render (video frames, media events)
+  const range = useRef({startTime, endTime, duration});
+  // oxlint-disable-next-line react/refs -- "latest value" ref read only by callbacks; moving the write to an effect would let media events see a stale range
+  range.current = {startTime, endTime, duration};
+
+  const stable = useMemo(() => {
+    const updateTime = (time: number, ignoreElement = false) => {
+      const video = videoRef.current;
+
+      if (!video) {
+        return;
+      }
+
+      const {startTime, endTime} = range.current;
+
+      if (time >= endTime && !video.paused) {
+        // Loop the trimmed part
+        video.currentTime = startTime;
+        timeStore.set(startTime);
+      } else {
+        if (!ignoreElement) {
+          video.currentTime = time;
+        }
+
+        timeStore.set(time);
+      }
+    };
+
+    return {
+      updateTime,
+      setVideoRef(video: HTMLVideoElement | undefined) {
+        videoRef.current = video;
+      },
+      // Called for every frame the video presents (`requestVideoFrameCallback`)
+      onVideoFrame(mediaTime: number) {
+        updateTime(mediaTime, true);
+      },
+    };
+  }, []);
 
   const videoProps = {
-    onLoadedMetadata: () => {
-      if (duration === 0) {
-        setDuration(videoRef.current?.duration);
-        setEndTime(videoRef.current?.duration);
+    onLoadedMetadata() {
+      const video = videoRef.current;
+
+      if (!(video && range.current.duration === 0)) {
+        return;
+      }
+
+      setDuration(video.duration);
+      setEndTime(video.duration);
+    },
+    onSeeked() {
+      // A paused video only presents a frame when it can: keep the position exact
+      if (videoRef.current?.paused) {
+        timeStore.set(videoRef.current.currentTime);
       }
     },
-    onEnded: () => {
-      updateTime(startTime);
-    }
-  };
-
-  const updateTime = (time: number, ignoreElement = false) => {
-    if (time >= endTime && !videoRef.current.paused) {
-      videoRef.current.currentTime = startTime;
-      setCurrentTime(startTime);
-    } else {
-      if (!ignoreElement) {
-        videoRef.current.currentTime = time;
-      }
-
-      setCurrentTime(time);
-    }
+    onEnded() {
+      stable.updateTime(range.current.startTime);
+    },
   };
 
   const updateStartTime = (time: number) => {
-    if (time < endTime) {
-      videoRef.current.currentTime = time;
-      setStartTime(time);
-      setCurrentTime(time);
-    }
-  };
-
-  const updateEndTime = (time: number) => {
-    if (time > startTime) {
-      videoRef.current.currentTime = time;
-      setEndTime(time);
-      setCurrentTime(time);
-    }
-  };
-
-  useEffect(() => {
-    if (!videoRef.current) {
+    if (!(time < endTime && videoRef.current)) {
       return;
     }
 
-    const interval = setInterval(() => {
-      updateTime(videoRef.current.currentTime ?? 0, true);
-    }, 1000 / 30);
+    videoRef.current.currentTime = time;
+    setStartTime(time);
+    timeStore.set(time);
+  };
 
-    return () => {
-      clearInterval(interval);
-    };
-  }, [startTime, endTime]);
+  const updateEndTime = (time: number) => {
+    if (!(time > startTime && videoRef.current)) {
+      return;
+    }
+
+    videoRef.current.currentTime = time;
+    setEndTime(time);
+    timeStore.set(time);
+  };
 
   return {
     startTime,
     endTime,
     duration,
-    currentTime,
-    updateTime,
+    timeStore,
     updateStartTime,
     updateEndTime,
-    setVideoRef,
-    videoProps
+    videoProps,
+    ...stable,
   };
 };
 
 const VideoTimeContainer = createContainer(useVideoTime);
+
+/**
+Subscribes to the playback position. `select` decides how often the component renders: it only
+does when the selected value changes (`Math.floor` for a clock that shows seconds, for example).
+*/
+export const useCurrentTime = <Selected extends number | string | boolean>(
+  select: (time: number) => Selected,
+): Selected => {
+  const {timeStore} = VideoTimeContainer.useContainer();
+  return useSyncExternalStore(timeStore.subscribe, () => select(timeStore.get()));
+};
 
 export default VideoTimeContainer;

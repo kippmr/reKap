@@ -1,27 +1,28 @@
-import React, {useMemo} from 'react';
+import React, {useEffect, useMemo} from 'react';
 
 import useExportsList from '../../hooks/exports/use-exports-list';
 import Export from './export';
 
-const Exports = () => {
-  const {state = []} = useExportsList();
+import styles from './index.module.css';
 
-  const exportList = useMemo(() => state.reverse(), [state]);
+const Exports = () => {
+  // oxlint-disable-next-line typescript/no-useless-default-assignment -- the hook has no initial state: `state` is undefined until main answers, whatever its type says
+  const {state = [], isLoading} = useExportsList();
+
+  const exportList = useMemo(() => state.toReversed(), [state]);
+
+  // The rows show the window when they have loaded. Without any there is nothing to wait for.
+  useEffect(() => {
+    if (!isLoading && state.length === 0) {
+      globalThis.kap.window.ready();
+    }
+  }, [isLoading, state.length]);
 
   return (
-    <div>
-      {
-        exportList.map(id => (
-          <Export
-            key={id}
-            id={id}/>
-        ))
-      }
-      <style jsx>{`
-            flex: 1;
-            overflow-y: auto;
-            background: var(--background-color);
-        `}</style>
+    <div className={styles.exports}>
+      {exportList.map(id => (
+        <Export key={id} id={id} />
+      ))}
     </div>
   );
 };

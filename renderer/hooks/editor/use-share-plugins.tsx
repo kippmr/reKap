@@ -1,32 +1,34 @@
 import OptionsContainer from 'components/editor/options-container';
-import {remote} from 'electron';
-import {ipcRenderer} from 'electron-better-ipc';
+import type {Option, Separator} from 'components/editor/options/select';
 import {useMemo} from 'react';
 
-const useSharePlugins = () => {
-  const {
-    formats,
-    format,
-    sharePlugin,
-    updateSharePlugin
-  } = OptionsContainer.useContainer();
+type SharePlugin = NonNullable<ReturnType<typeof OptionsContainer.useContainer>['sharePlugin']>;
 
-  const menuOptions = useMemo(() => {
+const useSharePlugins = () => {
+  type MenuOption = Option<SharePlugin> | Separator;
+  const {formats, format, sharePlugin, updateSharePlugin} = OptionsContainer.useContainer();
+
+  const menuOptions = useMemo((): MenuOption[] => {
     const selectedFormat = formats.find(f => f.format === format);
 
-    let onlyBuiltIn = true;
-    const options = selectedFormat?.plugins?.map(plugin => {
+    // "Open With" (the plugin that lists apps) and the plugins prefixed with `_` ship with Kap
+    const isOnlyBuiltIn =
+      selectedFormat?.plugins?.every(
+        plugin => (plugin.apps && plugin.apps.length > 0) || plugin.pluginName.startsWith('_'),
+      ) ?? true;
+
+    const options = selectedFormat?.plugins?.map((plugin): MenuOption => {
       if (plugin.apps && plugin.apps.length > 0) {
-        const subMenu = plugin.apps.map(app => ({
+        const subMenu = plugin.apps.map((app): Option<SharePlugin> => ({
           label: app.isDefault ? `${app.name} (default)` : app.name,
           type: 'radio',
-          checked: sharePlugin.app?.url === app.url,
+          checked: sharePlugin?.app?.url === app.url,
           value: {
             pluginName: plugin.pluginName,
             serviceTitle: plugin.title,
-            app
+            app,
           },
-          icon: remote.nativeImage.createFromDataURL(app.icon).resize({width: 16, height: 16})
+          icon: app.icon,
         }));
 
         if (plugin.apps[0].isDefault) {
@@ -34,42 +36,40 @@ const useSharePlugins = () => {
         }
 
         return {
-          isBuiltIn: true,
           subMenu,
           value: {
             pluginName: plugin.pluginName,
             serviceTitle: plugin.title,
-            app: plugin.apps[0]
+            app: plugin.apps[0],
           },
-          checked: sharePlugin.pluginName === plugin.pluginName,
-          label: 'Open With…'
+          checked: sharePlugin?.pluginName === plugin.pluginName,
+          label: 'Open With…',
         };
-      }
-
-      if (!plugin.pluginName.startsWith('_')) {
-        onlyBuiltIn = false;
       }
 
       return {
         value: {
           pluginName: plugin.pluginName,
-          serviceTitle: plugin.title
+          serviceTitle: plugin.title,
         },
-        checked: sharePlugin.pluginName === plugin.pluginName,
-        label: plugin.title
+        checked: sharePlugin?.pluginName === plugin.pluginName,
+        label: plugin.title,
       };
     });
 
-    if (onlyBuiltIn) {
-      options?.push({
-        separator: true
-      } as any, {
-        label: 'Get Plugins…',
-        checked: false,
-        click: () => {
-          ipcRenderer.callMain('open-preferences', {category: 'plugins', tab: 'discover'});
-        }
-      } as any);
+    if (isOnlyBuiltIn) {
+      options?.push(
+        {
+          separator: true,
+        } as any,
+        {
+          label: 'Get Plugins…',
+          checked: false,
+          click() {
+            globalThis.kap.preferences.open({category: 'plugins', tab: 'discover'});
+          },
+        } as any,
+      );
     }
 
     return options ?? [];

@@ -1,32 +1,43 @@
-import {createContainer} from 'unstated-next';
-import electron from 'electron';
 import {useRef, useState, useEffect} from 'react';
 
+import {createContainer} from '../../utils/create-container';
+
+const hasAudioTrack = (video: HTMLVideoElement) => {
+  const {webkitAudioDecodedByteCount, audioTracks} = video as HTMLVideoElement & {
+    webkitAudioDecodedByteCount?: number;
+    audioTracks?: {length: number};
+  };
+
+  return (webkitAudioDecodedByteCount ?? 0) > 0 || Boolean(audioTracks && audioTracks.length > 0);
+};
+
 const useVideoControls = () => {
-  const videoRef = useRef<HTMLVideoElement>();
-  const currentWindow = electron.remote.getCurrentWindow();
+  const videoRef = useRef<HTMLVideoElement | undefined>(undefined);
   const wasPaused = useRef(true);
-  const transitioningPauseState = useRef<Promise<void>>();
+  const transitioningPauseState = useRef<Promise<void> | undefined>(undefined);
 
   const [hasStarted, setHasStarted] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isPaused, setIsPaused] = useState(true);
 
   const play = async () => {
-    if (videoRef.current?.paused) {
-      transitioningPauseState.current = videoRef.current.play();
-      try {
-        await transitioningPauseState.current;
-        setIsPaused(false);
-      } catch {}
+    if (!videoRef.current?.paused) {
+      return;
     }
+
+    transitioningPauseState.current = videoRef.current.play();
+    try {
+      await transitioningPauseState.current;
+      setIsPaused(false);
+    } catch {}
   };
 
   const pause = async () => {
     if (videoRef.current && !videoRef.current.paused) {
       try {
         await transitioningPauseState.current;
-      } catch {} finally {
+      } catch {
+      } finally {
         videoRef.current.pause();
         setIsPaused(true);
       }
@@ -35,16 +46,27 @@ const useVideoControls = () => {
 
   const mute = () => {
     setIsMuted(true);
-    videoRef.current.muted = true;
+
+    if (videoRef.current) {
+      videoRef.current.muted = true;
+    }
   };
 
   const unmute = () => {
     setIsMuted(false);
-    videoRef.current.muted = false;
+
+    if (videoRef.current) {
+      videoRef.current.muted = false;
+    }
   };
 
-  const setVideoRef = (video: HTMLVideoElement) => {
+  const setVideoRef = (video: HTMLVideoElement | undefined) => {
     videoRef.current = video;
+
+    if (!video) {
+      return;
+    }
+
     setIsPaused(video.paused);
 
     if (video.paused) {
@@ -53,47 +75,41 @@ const useVideoControls = () => {
   };
 
   const videoProps = {
-    onCanPlayThrough: hasStarted ? undefined : () => {
-      setHasStarted(true);
-      if (currentWindow.isFocused()) {
-        play();
-      }
-    },
-    onLoadedData: () => {
-      const hasAudio = (videoRef.current as any).webkitAudioDecodedByteCount > 0 || Boolean(
-        (videoRef.current as any).audioTracks &&
-        (videoRef.current as any).audioTracks.length > 0
-      );
-
-      if (!hasAudio) {
+    onCanPlayThrough: hasStarted
+      ? undefined
+      : () => {
+          setHasStarted(true);
+          if (globalThis.kap.window.isFocused()) {
+            play();
+          }
+        },
+    onLoadedData() {
+      if (videoRef.current && !hasAudioTrack(videoRef.current)) {
         mute();
       }
     },
-    onEnded: () => {
+    onEnded() {
       play();
-    }
+    },
   };
 
   useEffect(() => {
-    const blurListener = () => {
-      wasPaused.current = videoRef.current?.paused;
+    const offBlur = globalThis.kap.window.onBlur(() => {
+      wasPaused.current = videoRef.current?.paused ?? true;
       if (!wasPaused.current) {
         pause();
       }
-    };
+    });
 
-    const focusListener = () => {
+    const offFocus = globalThis.kap.window.onFocus(() => {
       if (!wasPaused.current) {
         play();
       }
-    };
-
-    currentWindow.addListener('blur', blurListener);
-    currentWindow.addListener('focus', focusListener);
+    });
 
     return () => {
-      currentWindow.removeListener('blur', blurListener);
-      currentWindow.removeListener('focus', focusListener);
+      offBlur();
+      offFocus();
     };
   }, []);
 
@@ -105,10 +121,11 @@ const useVideoControls = () => {
     play,
     mute,
     unmute,
-    videoProps
+    videoProps,
   };
 };
 
 const VideoControlsContainer = createContainer(useVideoControls);
 
+export {hasAudioTrack};
 export default VideoControlsContainer;

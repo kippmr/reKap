@@ -1,0 +1,52 @@
+.container {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.title {
+  height: 24px;
+  color: var(--title-color);
+  font-size: 1.6rem;
+  font-weight: 500;
+  margin-top: 36px;
+}
+
+.subtitle {
+  color: #808080;
+  font-size: 1.4rem;
+  font-weight: normal;
+  margin-bottom: 16px;
+}
+
+.link {
+  color: var(--kap);
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
+.icon {
+  font-size: 126px;
+  height: 20rem;
+  line-height: 20rem;
+  margin-bottom: -32px;
+}
+
+.footer {
+  display: flex;
+  width: 100%;
+  /* `background-image` is set inline when the tab has an image */
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  height: 180px;
+}

@@ -1,29 +1,19 @@
-import {createContext, useContext, useState, useEffect, ReactNode} from 'react';
-import {ipcRenderer as ipc} from 'electron-better-ipc';
+import {createContext, useContext, useState, useEffect, type ReactNode} from 'react';
 
 const WindowStateContext = createContext<any>(undefined);
 
 export const WindowStateProvider = (props: {children: ReactNode}) => {
-  const [windowState, setWindowState] = useState();
+  // Available synchronously: the preload received it with the window
+  const [windowState, setWindowState] = useState<unknown>(() => globalThis.kap.window.getState());
 
-  useEffect(() => {
-    ipc.callMain('kap-window-state').then(setWindowState);
+  useEffect(() => globalThis.kap.window.onStateChange(setWindowState), []);
 
-    return ipc.answerMain('kap-window-state', (newState: any) => {
-      setWindowState(newState);
-    });
-  }, []);
-
-  return (
-    <WindowStateContext.Provider value={windowState}>
-      {props.children}
-    </WindowStateContext.Provider>
-  );
+  return <WindowStateContext.Provider value={windowState}>{props.children}</WindowStateContext.Provider>;
 };
 
 // Should not be used directly
 // Each page should export its own typed hook
-// eslint-disable-next-line @typescript-eslint/comma-dangle
-const useWindowState = <T,>() => useContext<T>(WindowStateContext);
+
+const useWindowState = (): unknown => useContext(WindowStateContext);
 
 export default useWindowState;

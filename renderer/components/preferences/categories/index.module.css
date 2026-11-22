@@ -1,0 +1,11 @@
+.categories-container {
+  flex: 1;
+  display: flex;
+  overflow-x: hidden;
+  background: var(--background-color);
+}
+
+.switcher {
+  /* `margin-left` is set inline: one category to the left per index */
+  transition: margin 0.3s ease-in-out;
+}

@@ -1,58 +1,33 @@
-import css from 'styled-jsx/css';
-import KeyboardNumberInput from '../../keyboard-number-input';
-import Slider from './slider';
-import OptionsContainer from '../options-container';
-import {useState, useEffect, useMemo} from 'react';
-import * as stringMath from 'string-math';
-import VideoMetadataContainer from '../video-metadata-container';
+import {useState, useEffect, useMemo, type SyntheticEvent} from 'react';
+
+import {evaluateMath} from '../../../utils/evaluate-math';
 import {shake} from '../../../utils/inputs';
-import Select, {Separator} from './select';
+import KeyboardNumberInput from '../../keyboard-number-input';
+import OptionsContainer from '../options-container';
+import VideoMetadataContainer from '../video-metadata-container';
+import Select from './select';
+import Slider from './slider';
+
+import styles from './left.module.css';
 
 const percentValues = [100, 75, 50, 33, 25, 20, 10];
 
-const {className: keyboardInputClass, styles: keyboardInputStyles} = css.resolve`
-  height: 24px;
-  background: rgba(255, 255, 255, 0.1);
-  text-align: center;
-  font-size: 12px;
-  box-sizing: border-box;
-  border: none;
-  padding: 4px;
-  border-bottom-left-radius: 4px;
-  border-top-left-radius: 4px;
-  width: 48px;
-  color: white;
-  box-shadow: inset 0px 1px 0px 0px rgba(255, 255, 255, 0.04), 0px 1px 2px 0px rgba(0, 0, 0, 0.2);
-
-  input + input {
-    border-bottom-left-radius: 0;
-    border-top-left-radius: 0;
-    border-bottom-right-radius: 4px;
-    border-top-right-radius: 4px;
-    margin-left: 1px;
-    margin-right: 16px;
-  }
-
-  :focus, :hover {
-    outline: none;
-    background: hsla(0, 0%, 100%, 0.2);
-  }
-`;
-
 const LeftOptions = () => {
-  const {width, height, setDimensions, fps, updateFps, originalFps} = OptionsContainer.useContainer();
+  const {width = 0, height = 0, setDimensions, fps, updateFps, originalFps} = OptionsContainer.useContainer();
   const metadata = VideoMetadataContainer.useContainer();
 
   const [widthValue, setWidthValue] = useState<string>();
   const [heightValue, setHeightValue] = useState<string>();
 
-  const onChange = (event, {ignoreEmpty = true}: {ignoreEmpty?: boolean} = {}) => {
+  const onChange = (event: SyntheticEvent<HTMLInputElement>, {ignoreEmpty = true}: {ignoreEmpty?: boolean} = {}) => {
     if (!ignoreEmpty) {
       onBlur(event);
       return;
     }
 
-    const {currentTarget: {name, value}} = event;
+    const {
+      currentTarget: {name, value},
+    } = event;
     if (name === 'width') {
       setWidthValue(value);
     } else {
@@ -60,13 +35,13 @@ const LeftOptions = () => {
     }
   };
 
-  const onBlur = event => {
+  const onBlur = (event: SyntheticEvent<HTMLInputElement>) => {
     const {currentTarget} = event;
     const {name} = currentTarget;
 
-    let value: number;
+    let value: number | undefined;
     try {
-      value = stringMath(currentTarget.value);
+      value = evaluateMath(currentTarget.value);
     } catch {}
 
     // Fallback to last valid
@@ -117,10 +92,12 @@ const LeftOptions = () => {
   };
 
   useEffect(() => {
-    if (width && height) {
-      setWidthValue(width.toString());
-      setHeightValue(height.toString());
+    if (!(width && height)) {
+      return;
     }
+
+    setWidthValue(width.toString());
+    setHeightValue(height.toString());
   }, [width, height]);
 
   const percentOptions = useMemo(() => {
@@ -133,7 +110,7 @@ const LeftOptions = () => {
       return {
         label: `${adjustedWidth} x ${adjustedHeight} (${percent === 100 ? 'Original' : `${percent}%`})`,
         value: {width: adjustedWidth, height: adjustedHeight},
-        checked: width === adjustedWidth
+        checked: width === adjustedWidth,
       };
     });
 
@@ -142,19 +119,23 @@ const LeftOptions = () => {
         {
           label: 'Custom',
           value: {width, height},
-          checked: true
+          checked: true,
         },
         {
-          separator: true
+          separator: true,
         },
-        ...options
+        ...options,
       ];
     }
 
     return options;
   }, [metadata, width, height]);
 
-  const selectPercentage = updates => {
+  const selectPercentage = (updates?: {width: number; height: number}) => {
+    if (!updates) {
+      return;
+    }
+
     setDimensions(updates);
     setWidthValue(updates.width.toString());
     setHeightValue(updates.height.toString());
@@ -163,12 +144,12 @@ const LeftOptions = () => {
   const percentLabel = `${Math.round((width / metadata.width) * 100)}%`;
 
   return (
-    <div className="container">
-      <div className="label">Size</div>
+    <div className={styles.container}>
+      <div className={styles.label}>Size</div>
       <KeyboardNumberInput
-        className={keyboardInputClass}
+        className={styles.keyboardInput}
         value={widthValue || ''}
-        size="5"
+        size={5}
         name="width"
         min={1}
         max={metadata.width}
@@ -176,210 +157,24 @@ const LeftOptions = () => {
         onBlur={onBlur}
       />
       <KeyboardNumberInput
-        className={keyboardInputClass}
+        className={styles.keyboardInput}
         value={heightValue || ''}
-        size="5"
+        size={5}
         name="height"
         min={1}
         max={metadata.height}
         onChange={onChange}
         onBlur={onBlur}
       />
-      <div className="percent">
-        <Select options={percentOptions as any} customLabel={percentLabel} onChange={selectPercentage}/>
+      <div className={styles.percent}>
+        <Select options={percentOptions as any} customLabel={percentLabel} onChange={selectPercentage} />
       </div>
-      <div className="label">FPS</div>
-      <div className="fps">
-        <Slider value={fps} min={5} max={originalFps} onChange={updateFps}/>
+      <div className={styles.label}>FPS</div>
+      <div className={styles.fps}>
+        <Slider value={fps ?? originalFps} min={5} max={originalFps} onChange={updateFps} />
       </div>
-      {keyboardInputStyles}
-      <style jsx>{`
-          .container {
-            height: 100%;
-            display: flex;
-            align-items: center;
-          }
-
-          .label {
-            font-size: 12px;
-            margin-right: 8px;
-            color: white;
-          }
-
-          .percent {
-            height: 24px;
-            width: 68px;
-            margin-left: -8px;
-            margin-right: 8px;
-          }
-
-          .fps {
-            height: 24px;
-            width: 32px;
-          }
-
-          .option {
-            width: 48px;
-            height: 22px;
-            background: transparent;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 12px;
-            color: white;
-            box-sizing: border-box;
-          }
-
-          .option:hover {
-            background: hsla(0, 0%, 100%, 0.2);
-          }
-
-          .option:active,
-          .option.selected {
-            background: transparent;
-          }
-        `}</style>
     </div>
   );
 };
 
 export default LeftOptions;
-
-// Import React from 'react';
-// import PropTypes from 'prop-types';
-// import {connect, EditorContainer} from '../../../containers';
-// import css from 'styled-jsx/css';
-
-// import KeyboardNumberInput from '../../keyboard-number-input';
-// import Slider from './slider';
-
-// const {className: keyboardInputClass, styles: keyboardInputStyles} = css.resolve`
-//   height: 24px;
-//   background: rgba(255, 255, 255, 0.1);
-//   text-align: center;
-//   font-size: 12px;
-//   box-sizing: border-box;
-//   border: none;
-//   padding: 4px;
-//   border-bottom-left-radius: 4px;
-//   border-top-left-radius: 4px;
-//   width: 48px;
-//   color: white;
-//   box-shadow: inset 0px 1px 0px 0px rgba(255, 255, 255, 0.04), 0px 1px 2px 0px rgba(0, 0, 0, 0.2);
-
-//   input + input {
-//     border-bottom-left-radius: 0;
-//     border-top-left-radius: 0;
-//     border-bottom-right-radius: 4px;
-//     border-top-right-radius: 4px;
-//     margin-left: 1px;
-//     margin-right: 16px;
-//   }
-
-//   :focus, :hover {
-//     outline: none;
-//     background: hsla(0, 0%, 100%, 0.2);
-//   }
-// `;
-
-// class LeftOptions extends React.Component {
-//   handleBlur = event => {
-//     const {changeDimension} = this.props;
-//     changeDimension(event, {ignoreEmpty: false});
-//   }
-
-//   render() {
-// const {width, height, changeDimension, fps, originalFps, setFps, original} = this.props;
-
-// return (
-//   <div className="container">
-//     <div className="label">Size</div>
-//     <KeyboardNumberInput
-//       className={keyboardInputClass}
-//       value={width || ''}
-//       size="5"
-//       min={1}
-//       max={original && original.width}
-//       name="width"
-//       onChange={changeDimension}
-//       onKeyDown={changeDimension}
-//       onBlur={this.handleBlur}
-//     />
-//     <KeyboardNumberInput
-//       className={keyboardInputClass}
-//       value={height || ''}
-//       size="5"
-//       min={1}
-//       max={original && original.height}
-//       name="height"
-//       onChange={changeDimension}
-//       onKeyDown={changeDimension}
-//       onBlur={this.handleBlur}
-//     />
-//     <div className="label">FPS</div>
-//     <div className="fps">
-//       <Slider value={fps} min={1} max={originalFps} onChange={setFps}/>
-//     </div>
-//     {keyboardInputStyles}
-//     <style jsx>{`
-//       .container {
-//         height: 100%;
-//         display: flex;
-//         align-items: center;
-//       }
-
-//       .label {
-//         font-size: 12px;
-//         margin-right: 8px;
-//         color: white;
-//       }
-
-//       .fps {
-//         height: 24px;
-//         width: 32px;
-//       }
-
-//       .option {
-//         width: 48px;
-//         height: 22px;
-//         background: transparent;
-//         display: flex;
-//         align-items: center;
-//         justify-content: center;
-//         font-size: 12px;
-//         color: white;
-//         box-sizing: border-box;
-//       }
-
-//       .option:hover {
-//         background: hsla(0, 0%, 100%, 0.2);
-//       }
-
-//       .option:active,
-//       .option.selected {
-//         background: transparent;
-//       }
-//     `}</style>
-//   </div>
-// );
-//   }
-// }
-
-// LeftOptions.propTypes = {
-//   width: PropTypes.number,
-//   height: PropTypes.number,
-//   changeDimension: PropTypes.elementType,
-//   fps: PropTypes.number,
-//   setFps: PropTypes.elementType,
-//   originalFps: PropTypes.number,
-//   original: PropTypes.shape({
-//     width: PropTypes.number,
-//     height: PropTypes.number
-//   })
-// };
-
-// export default connect(
-//   [EditorContainer],
-//   ({width, height, fps, originalFps, original}) => ({width, height, fps, originalFps, original}),
-//   ({changeDimension, setFps}) => ({changeDimension, setFps})
-// )(LeftOptions);

@@ -1,0 +1,9 @@
+.image {
+  width: 58px;
+  height: 58px;
+}
+
+.icon {
+  padding: 24px;
+  pointer-events: none;
+}

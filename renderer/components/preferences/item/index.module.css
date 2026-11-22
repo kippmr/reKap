@@ -1,0 +1,122 @@
+.external-link {
+  color: var(--kap);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.external-link:hover {
+  text-decoration: underline;
+}
+
+.container {
+  display: flex;
+  max-width: 100%;
+  padding: 32px 16px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--row-divider-color);
+  flex-direction: column;
+}
+
+/* `small` items and items that are clickable as a whole */
+.small {
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.last {
+  margin-bottom: 16px;
+}
+
+.parent {
+  padding-left: 0;
+  padding-right: 0;
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+.item {
+  display: flex;
+  flex-direction: row;
+}
+
+.vertical {
+  flex-direction: column;
+}
+
+.title {
+  font-size: 1.2rem;
+  line-height: 1.6rem;
+  font-weight: 500;
+  color: var(--title-color);
+  display: flex;
+}
+
+.title .help {
+  margin-left: 8px;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.subtitle {
+  color: var(--subtitle-color);
+  font-weight: normal;
+  font-size: 1.2rem;
+  line-height: 1.6rem;
+  margin-top: 4px;
+  width: 100%;
+  padding-right: 16px;
+  box-sizing: border-box;
+}
+
+/* The subtitle of an item that is clickable as a whole */
+.clickable {
+  color: var(--link-color);
+  font-weight: 500;
+}
+
+.input {
+  display: flex;
+  align-items: center;
+  margin-left: 8px;
+}
+
+.vertical .input {
+  margin-left: 0px;
+}
+
+.experimental {
+  display: flex;
+  align-items: center;
+}
+
+.errors {
+  padding-top: 8px;
+  color: #ff6059;
+  font-size: 1.2rem;
+  line-height: 1.2rem;
+}
+
+.link {
+  color: var(--kap);
+  cursor: pointer;
+}
+
+.experimental:after {
+  border: 1px solid #ddd;
+  color: gray;
+  content: 'experimental';
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 500;
+  margin: 0 1rem;
+  border-radius: 3px;
+  padding: 3px 4px;
+  text-transform: uppercase;
+  width: max-content;
+  line-height: 1;
+}

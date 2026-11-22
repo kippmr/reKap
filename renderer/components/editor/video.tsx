@@ -1,53 +1,89 @@
-import {useRef, useEffect} from 'react';
-import VideoTimeContainer from './video-time-container';
-import VideoMetadataContainer from './video-metadata-container';
-import VideoControlsContainer from './video-controls-container';
 import useEditorWindowState from 'hooks/editor/use-editor-window-state';
-import {ipcRenderer as ipc} from 'electron-better-ipc';
+import {useRef, useEffect, useState, type VideoHTMLAttributes} from 'react';
 
-const getVideoProps = (propsArray: Array<React.DetailedHTMLProps<React.VideoHTMLAttributes<HTMLVideoElement>, HTMLVideoElement>>) => {
-  const handlers = new Map();
+import VideoControlsContainer from './video-controls-container';
+import VideoMetadataContainer from './video-metadata-container';
+import VideoTimeContainer from './video-time-container';
+
+import styles from './video.module.css';
+
+type VideoProps = VideoHTMLAttributes<HTMLVideoElement>;
+type Handler = (() => void) | undefined;
+
+// Every container listens to some media events: call them all
+const getVideoProps = (propsArray: Array<Record<string, Handler>>): VideoProps => {
+  const handlers = new Map<string, Handler[]>();
 
   for (const props of propsArray) {
     for (const [key, handler] of Object.entries(props)) {
-      if (!handlers.has(key)) {
-        handlers.set(key, []);
-      }
-
-      handlers.get(key).push(handler);
+      handlers.set(key, [...(handlers.get(key) ?? []), handler]);
     }
   }
 
-  // eslint-disable-next-line unicorn/no-array-reduce
-  return [...handlers.entries()].reduce((acc, [key, handlerList]) => ({
-    ...acc,
-    [key]: () => {
-      for (const handler of handlerList) {
-        handler?.();
-      }
-    }
-  }), {});
+  return Object.fromEntries(
+    [...handlers].map(([key, handlerList]) => [
+      key,
+      () => {
+        for (const handler of handlerList) {
+          handler?.();
+        }
+      },
+    ]),
+  );
 };
 
 const Video = () => {
-  const videoRef = useRef<HTMLVideoElement>();
-  const {filePath} = useEditorWindowState();
-  const src = `file://${filePath}`;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const {filePath, previewFilePath} = useEditorWindowState();
+  // H264 and HEVC play as they are, anything else was transcoded by main for the preview
+  const source = globalThis.kap.media.url(previewFilePath ?? filePath);
+  const [poster, setPoster] = useState<string>();
 
   const videoTimeContainer = VideoTimeContainer.useContainer();
   const videoMetadataContainer = VideoMetadataContainer.useContainer();
   const videoControlsContainer = VideoControlsContainer.useContainer();
 
   useEffect(() => {
-    videoTimeContainer.setVideoRef(videoRef.current);
-    videoMetadataContainer.setVideoRef(videoRef.current);
-    videoControlsContainer.setVideoRef(videoRef.current);
+    const video = videoRef.current!;
+
+    videoTimeContainer.setVideoRef(video);
+    videoMetadataContainer.setVideoRef(video);
+    videoControlsContainer.setVideoRef(video);
+
+    // The playbar follows the frames the video really presents, not a timer
+    let frameCallback = 0;
+    const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
+      videoTimeContainer.onVideoFrame(metadata.mediaTime);
+      frameCallback = video.requestVideoFrameCallback(onFrame);
+    };
+
+    frameCallback = video.requestVideoFrameCallback(onFrame);
+
+    // Something to look at until the first frame is decoded
+    let isMounted = true;
+    (async () => {
+      try {
+        const image = await globalThis.kap.editor.getPoster();
+
+        if (isMounted && image && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+          setPoster(image);
+        }
+      } catch {}
+    })();
+
+    return () => {
+      isMounted = false;
+      video.cancelVideoFrameCallback(frameCallback);
+      videoTimeContainer.setVideoRef(undefined);
+      videoMetadataContainer.setVideoRef(undefined);
+      videoControlsContainer.setVideoRef(undefined);
+    };
   }, []);
 
   const videoProps = getVideoProps([
     videoTimeContainer.videoProps,
     videoMetadataContainer.videoProps,
-    videoControlsContainer.videoProps
+    videoControlsContainer.videoProps,
   ]);
 
   const onContextMenu = async () => {
@@ -63,33 +99,24 @@ const Video = () => {
       await videoControlsContainer.pause();
     }
 
-    const {Menu} = require('electron-util').api;
-    const menu = Menu.buildFromTemplate([{
-      label: 'Snapshot',
-      click: () => {
-        ipc.callMain('save-snapshot', video.currentTime);
-      }
-    }]);
+    // Resolves when the menu has closed
+    await globalThis.kap.menu.popup([
+      {
+        label: 'Snapshot',
+        click() {
+          globalThis.kap.editor.saveSnapshot(video.currentTime);
+        },
+      },
+    ]);
 
-    menu.popup({
-      callback: () => {
-        if (!wasPaused) {
-          videoControlsContainer.play();
-        }
-      }
-    });
+    if (!wasPaused) {
+      videoControlsContainer.play();
+    }
   };
 
   return (
     <div onContextMenu={onContextMenu}>
-      <video ref={videoRef} preload="auto" src={src} {...videoProps}/>
-      <style jsx>{`
-        video {
-          width: 100%;
-          height: 100%;
-          max-height: calc(100vh - 48px);
-        }
-      `}</style>
+      <video ref={videoRef} className={styles.video} preload="auto" poster={poster} src={source} {...videoProps} />
     </div>
   );
 };
