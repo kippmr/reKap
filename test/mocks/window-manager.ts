@@ -1,22 +1,16 @@
-import sinon from 'sinon';
-import {SetOptional} from 'type-fest';
-
-import type {WindowManager} from '../../main/windows/manager';
+import {vi} from 'vitest';
 
 import * as dialogManager from './dialog';
 
-export class MockWindowManager implements SetOptional<
-WindowManager,
-'setEditor' | 'setCropper' | 'setConfig' | 'setDialog' | 'setExports' | 'setPreferences'
-> {
+export class MockWindowManager {
   editor = {
-    open: sinon.fake(),
-    areAnyBlocking: () => false
+    open: vi.fn(),
+    areAnyBlocking: () => false,
   };
 
   dialog = {
     open: dialogManager.showDialog,
-    ...dialogManager
+    ...dialogManager,
   };
 }
 

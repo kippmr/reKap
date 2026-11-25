@@ -1,17 +1,17 @@
-import sinon from 'sinon';
+import {vi} from 'vitest';
 
 const mocks = {
-  open: sinon.fake(),
-  constructor: sinon.fake(),
-  getOrCreate: sinon.fake(() => new Video())
+  open: vi.fn(),
+  constructor: vi.fn(),
+  getOrCreate: vi.fn(() => new Video()),
 };
 
 export default class Video {
   static getOrCreate = mocks.getOrCreate;
   openEditorWindow = mocks.open;
 
-  constructor(...args: any[]) {
-    mocks.constructor(...args);
+  constructor(...arguments_: any[]) {
+    mocks.constructor(...arguments_);
   }
 
   static mocks = mocks;

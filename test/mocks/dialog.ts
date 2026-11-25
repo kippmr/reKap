@@ -1,19 +1,22 @@
-import sinon from 'sinon';
+import {vi} from 'vitest';
 
 let dialogState: any;
 let dialogResolve: any;
 let waitForDialogResolve: any;
 
-export const showDialog = sinon.fake(async (options: any) => new Promise(resolve => {
-  dialogState = options;
-  dialogResolve = resolve;
+export const showDialog = vi.fn(
+  async (options: any) =>
+    new Promise(resolve => {
+      dialogState = options;
+      dialogResolve = resolve;
 
-  if (waitForDialogResolve) {
-    waitForDialogResolve(options);
-  }
+      if (waitForDialogResolve) {
+        waitForDialogResolve(options);
+      }
 
-  waitForDialogResolve = undefined;
-}));
+      waitForDialogResolve = undefined;
+    }),
+);
 
 const resolve = (result: any) => {
   if (dialogResolve) {
@@ -45,6 +48,7 @@ export const fakeAction = async (index: any) => {
 
 export const getCurrentState = () => dialogState;
 
-export const waitForDialog = async () => new Promise<any>(resolve => {
-  waitForDialogResolve = resolve;
-});
+export const waitForDialog = async () =>
+  new Promise<any>(resolve => {
+    waitForDialogResolve = resolve;
+  });

@@ -1,14 +1,14 @@
-import moment from 'moment';
-import execa from 'execa';
+import {execa} from 'execa';
 
-const ffmpegPath = require('ffmpeg-static');
+import ffmpegPath from '../../main/utils/ffmpeg-path';
 
 const getDuration = (text: string): number => {
-  const durationString = /Duration: ([\d:.]*)/.exec(text)?.[1];
-  return moment.duration(durationString).asSeconds();
+  // `hh:mm:ss.SS`
+  const [, hours, minutes, seconds] = /Duration: (\d+):(\d+):([\d.]+)/.exec(text) ?? [];
+  return Number(hours) * 60 * 60 + Number(minutes) * 60 + Number(seconds);
 };
 
-const getEncoding = (text: string) => /Stream.*Video: (.*?)[, ]/.exec(text)?.[1];
+const getEncoding = (text: string) => /Stream.*Video: (.*?)[ ,]/.exec(text)?.[1];
 
 const getFps = (text: string) => {
   const fpsString = /([\d.]*) fps/.exec(text)?.[1];
@@ -16,18 +16,19 @@ const getFps = (text: string) => {
 };
 
 const getSize = (text: string) => {
-  const sizeText = /Video:.*?, (\d*x\d*)/.exec(text)?.[1]!;
-  const parts = sizeText.split('x');
+  const sizeText = /Video:.*?, (\d*x\d*)/.exec(text)?.[1];
+  const parts = sizeText!.split('x');
   return {
     width: Number.parseFloat(parts[0]),
-    height: Number.parseFloat(parts[1])
+    height: Number.parseFloat(parts[1]),
   };
 };
 
 const getHasAudio = (text: string) => /Stream #.*: Audio/.test(text);
 
-// @ts-expect-error
-export const getVideoMetadata = async (path: string): Promise<{
+export const getVideoMetadata = async (
+  path: string,
+): Promise<{
   duration: number;
   encoding: string;
   fps: number;
@@ -41,9 +42,12 @@ export const getVideoMetadata = async (path: string): Promise<{
     return {
       duration: getDuration(stderr),
       encoding: getEncoding(stderr)!,
-      fps: getFps(stderr)!,
-      size: getSize(stderr) as {width: number; height: number},
-      hasAudio: getHasAudio(stderr)!
+      fps: getFps(stderr),
+      size: getSize(stderr),
+      hasAudio: getHasAudio(stderr),
     };
   }
+
+  // `ffmpeg -i` without an output always exits with an error after printing the metadata
+  throw new Error(`Could not read the metadata of ${path}`);
 };

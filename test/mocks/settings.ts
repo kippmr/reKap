@@ -1,14 +1,14 @@
-import sinon from 'sinon';
+import {vi} from 'vitest';
 
 const mocks: Record<string, any> = {};
 
-const mockGet = sinon.fake((key: string, defaultValue: any) => mocks[key] || defaultValue);
+const mockGet = vi.fn((key: string, defaultValue: any) => mocks[key] || defaultValue);
 
 export const settings = {
   get: mockGet,
-  set: sinon.fake(),
-  delete: sinon.fake(),
-  setMock: (key: string, value: any) => {
+  set: vi.fn(),
+  delete: vi.fn(),
+  setMock(key: string, value: any) {
     mocks[key] = value;
-  }
+  },
 };
