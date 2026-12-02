@@ -1,0 +1,81 @@
+# electron-builder configuration (macOS 27+, Apple silicon only).
+appId: com.wulkano.kap
+productName: Kap
+
+directories:
+  buildResources: build
+  output: dist
+
+# Main/preload are bundled by Vite into dist-js, the renderer is built by
+# Vite into renderer/out. Only the external runtime packages (`dependencies` in
+# package.json: pnpm) are shipped from node_modules.
+files:
+  - package.json
+  - static
+  - dist-js/**/*
+  - '!dist-js/**/*.map'
+  - '!renderer'
+  - renderer/out/**/*
+  # pnpm ships the same 46 MB executable under four names; keep only `pnpm`.
+  - '!node_modules/pnpm/{pn,pnx,pnpx}'
+  - '!node_modules/pnpm/CHANGELOG.md'
+
+# Packages that carry executables must live outside the asar archive.
+asarUnpack:
+  - node_modules/pnpm/**
+  - node_modules/@pnpm/**
+
+# Bundled executables -> Kap.app/Contents/Resources/bin. The Swift helper comes from `pnpm build:native`,
+# ffmpeg and gifsicle are built from upstream source by `pnpm build:vendor` (see vendor/README.md).
+extraResources:
+  - from: native/bin/kap-helper
+    to: bin/kap-helper
+  - from: vendor/bin/ffmpeg
+    to: bin/ffmpeg
+  - from: vendor/bin/gifsicle
+    to: bin/gifsicle
+
+# No native Node addons are left, nothing to rebuild.
+npmRebuild: false
+
+protocols:
+  name: kap
+  schemes:
+    - kap
+
+mac:
+  category: public.app-category.productivity
+  minimumSystemVersion: '27.0'
+  darkModeSupport: true
+  hardenedRuntime: true
+  entitlements: ./build/entitlements.mac.inherit.plist
+  entitlementsInherit: ./build/entitlements.mac.inherit.plist
+  extendInfo:
+    # Menu bar app: no Dock icon at launch. main/utils/dock.ts shows it while a regular window is open.
+    LSUIElement: true
+    NSMicrophoneUsageDescription: Kap needs access to the microphone to be able to record audio for screen recordings.
+    NSAudioCaptureUsageDescription: Kap needs access to system audio to be able to record the sound of your computer in screen recordings.
+    NSCameraUsageDescription: A Kap plugin wants to use the camera.
+    NSUserNotificationAlertStyle: alert
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Video
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes:
+          - public.mpeg-4
+          - com.apple.quicktime-movie
+  target:
+    - target: default
+      arch:
+        - arm64
+
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  iconSize: 160
+  contents:
+    - x: 180
+      y: 170
+    - x: 480
+      y: 170
+      type: link
+      path: /Applications
