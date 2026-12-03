@@ -1,8 +1,8 @@
 # Bundled binaries
 
-`vendor/bin` holds the two command line tools Kap ships with and runs as separate processes. They
+`vendor/bin` holds the two command line tools reKap ships with and runs as separate processes. They
 are not checked in: `pnpm build:vendor` builds them from the official upstream sources (arm64,
-macOS 27+), and electron-builder copies them to `Kap.app/Contents/Resources/bin`.
+macOS 27+), and electron-builder copies them to `reKap.app/Contents/Resources/bin`.
 
 | Script                      | Output                                                                                               |
 | --------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -35,13 +35,15 @@ and the cmake 4.5.1 and ninja 1.13.2 wheels from PyPI.
 
 ## Licensing
 
-Kap itself is MIT licensed. The two binaries are separate programs under their own licences:
+reKap itself is licensed under the GNU General Public License, version 3 or
+later. The two binaries are
+separate programs under their own licences:
 
 - `ffmpeg` is configured with `--enable-gpl` and links x264 and x265, so the binary as a whole is
   covered by the **GNU General Public License, version 2 or later**.
 - `gifsicle` is covered by the **GNU General Public License, version 2**.
 
-Kap only runs them as child processes. Anyone distributing Kap with these binaries has to comply
+reKap only runs them as child processes. Anyone distributing reKap with these binaries has to comply
 with the GPL for them: keep this notice, and provide the corresponding source, which is exactly the
 tarballs listed above (unmodified) plus the two build scripts, which contain the full configuration.
 
