@@ -3,7 +3,7 @@ import Foundation
 let launchUptime = ProcessInfo.processInfo.systemUptime
 
 let usage = """
-    usage: kap-helper <command> [options]
+    usage: rekap-helper <command> [options]
       record [--options '<json>']            options JSON on stdin; then pause|resume|stop lines
       permissions [--request screen|microphone]
       displays

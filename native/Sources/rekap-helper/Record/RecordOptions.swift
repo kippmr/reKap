@@ -36,6 +36,6 @@ struct RecordOptions: Decodable, Sendable {
     var outputURL: URL {
         if let outputPath, !outputPath.isEmpty { return fileURL(outputPath) }
         return FileManager.default.temporaryDirectory
-            .appendingPathComponent("kap-\(UUID().uuidString.lowercased()).mp4")
+            .appendingPathComponent("rekap-\(UUID().uuidString.lowercased()).mp4")
     }
 }

@@ -1,4 +1,4 @@
-# kap-helper
+# rekap-helper
 
 One native arm64 executable that replaces `aperture`, `mac-windows`, `macos-audio-devices`,
 `mac-open-with`, `node-mac-app-icon` and `mac-screen-capture-permissions`, plus the
@@ -11,35 +11,35 @@ swift build -c release --package-path native --arch arm64
 swift build -c release --package-path native --arch arm64 --show-bin-path   # prints the output dir
 ```
 
-The binary is `<bin-path>/kap-helper` (with the Swift 6.4 toolchain: `native/.build/out/Products/Release/kap-helper`;
+The binary is `<bin-path>/rekap-helper` (with the Swift 6.4 toolchain: `native/.build/out/Products/Release/rekap-helper`;
 use `--show-bin-path` rather than hard-coding it). The two `ld: warning: search path ... not found`
 lines come from the Command Line Tools install and are harmless.
 
 ## Conventions
 
 - stdout: one JSON object per line (keys sorted). Nothing else is ever written to stdout.
-- stderr: human-readable diagnostics prefixed `kap-helper:`. Do not parse.
+- stderr: human-readable diagnostics prefixed `rekap-helper:`. Do not parse.
 - Failure: exit code 1 and a last line `{"event":"error","code":"...","message":"..."}`.
   `code` is one of `usage`, `not-found`, `screen-permission`, `microphone-permission`, `encoder`,
   `unsupported`, `io`, `system`. With `system`, `domain` and `errorCode` carry the NSError
   (for example `"domain":"com.apple.ScreenCaptureKit.SCStreamErrorDomain","errorCode":-3801`).
 - Options are `--name value` or `--name=value`.
 - All rectangles are in points with a top-left origin. Nothing needs a Y flip.
-- TCC attributes permissions to the responsible process, so when Kap spawns the helper the
-  prompts and grants belong to Kap.app (it needs `NSMicrophoneUsageDescription`, as before).
+- TCC attributes permissions to the responsible process, so when reKap spawns the helper the
+  prompts and grants belong to reKap.app (it needs `NSMicrophoneUsageDescription`, as before).
 
 ## record
 
 ```sh
-kap-helper record                      # options: first line of stdin
-kap-helper record --options '<json>'   # options inline; stdin is still the control channel
+rekap-helper record                      # options: first line of stdin
+rekap-helper record --options '<json>'   # options inline; stdin is still the control channel
 ```
 
 Options (all optional):
 
 | key | type | default | notes |
 | --- | --- | --- | --- |
-| `outputPath` | string | temp `kap-<uuid>.mp4` | parent directories are created, an existing file is replaced |
+| `outputPath` | string | temp `rekap-<uuid>.mp4` | parent directories are created, an existing file is replaced |
 | `displayId` | number | main display | `CGDirectDisplayID`, as reported by `displays` |
 | `cropRect` | `{x,y,width,height}` | whole display | points, top-left origin, relative to that display; clipped to it |
 | `windowId` | number | | record one window instead (`displayId`, `cropRect`, `exclude*` are ignored) |
@@ -51,7 +51,7 @@ Options (all optional):
 | `codec` | `"h264"` \| `"hevc"` | `"h264"` | falls back to hevc when h264 cannot encode the size (wider than about 4096 px) |
 | `bitrate` | number (bit/s) | from size and fps | average bitrate |
 | `quality` | number 0..1 | | constant-quality encoding instead of `bitrate` |
-| `excludeBundleIds` | string[] | | applications hidden from the capture (pass Kap's own bundle id) |
+| `excludeBundleIds` | string[] | | applications hidden from the capture (pass reKap's own bundle id) |
 | `excludePids` | number[] | | same, by pid |
 | `hdr` | bool | false | HDR10, forces hevc (Main10). Not verified on an HDR display |
 
@@ -97,9 +97,9 @@ Behaviour worth knowing:
 ## permissions
 
 ```sh
-kap-helper permissions
-kap-helper permissions --request screen
-kap-helper permissions --request microphone
+rekap-helper permissions
+rekap-helper permissions --request screen
+rekap-helper permissions --request microphone
 ```
 
 ```json
@@ -122,7 +122,7 @@ the display supports, which is what `record` clamps `fps` to.
 ## windows / activate
 
 ```sh
-kap-helper windows [--icon-size 32]
+rekap-helper windows [--icon-size 32]
 ```
 
 ```json
@@ -138,8 +138,8 @@ no ScreenCaptureKit). `title` is empty without Screen Recording permission; ever
 no permission. `windowId` can be passed to `record` and `activate`.
 
 ```sh
-kap-helper activate --pid 36054
-kap-helper activate --window 3623
+rekap-helper activate --pid 36054
+rekap-helper activate --window 3623
 ```
 
 ```json
@@ -163,9 +163,9 @@ Input devices. `id` is the unique ID to pass as `microphoneDeviceId`. `transport
 ## open-with
 
 ```sh
-kap-helper open-with /path/file.mp4 [--icon-size 32]
-kap-helper open-with --extension mp4 [--icon-size 32]                   # no file needed
-kap-helper open-with /path/file.mp4 --app com.apple.QuickTimePlayerX   # bundle id, .app path or file URL
+rekap-helper open-with /path/file.mp4 [--icon-size 32]
+rekap-helper open-with --extension mp4 [--icon-size 32]                   # no file needed
+rekap-helper open-with /path/file.mp4 --app com.apple.QuickTimePlayerX   # bundle id, .app path or file URL
 ```
 
 ```json
@@ -180,8 +180,8 @@ accepts the `url` from the listing.
 ## probe / thumbnail
 
 ```sh
-kap-helper probe /path/file.mp4
-kap-helper thumbnail /path/file.mp4 --out /path/thumb.jpg [--time 2.5] [--max-size 320]
+rekap-helper probe /path/file.mp4
+rekap-helper thumbnail /path/file.mp4 --out /path/thumb.jpg [--time 2.5] [--max-size 320]
 ```
 
 ```json
@@ -196,7 +196,7 @@ rate, `bitrate` the video track's bit/s. `thumbnail` writes JPEG, or PNG when `-
 ## export
 
 ```sh
-kap-helper export <in> <out.mp4> [--start s] [--end s] [--width W] [--height H] [--fps F]
+rekap-helper export <in> <out.mp4> [--start s] [--end s] [--width W] [--height H] [--fps F]
                                  [--codec h264|hevc] [--bitrate bps | --quality 0..1] [--mute]
 ```
 
@@ -237,8 +237,8 @@ kap-helper export <in> <out.mp4> [--start s] [--end s] [--width W] [--height H] 
 movie back and reports its frame timeline.
 
 ```sh
-kap-helper _synth --out /tmp/a.mp4 --seconds 4 --fps 60 --pause-at 1 --resume-at 2.5 --audio
-kap-helper _frames /tmp/a.mp4      # {"first":0,"frames":150,"last":2.4867,"maxGap":0.0203,"minGap":0.0129}
+rekap-helper _synth --out /tmp/a.mp4 --seconds 4 --fps 60 --pause-at 1 --resume-at 2.5 --audio
+rekap-helper _frames /tmp/a.mp4      # {"first":0,"frames":150,"last":2.4867,"maxGap":0.0203,"minGap":0.0129}
 ```
 
 Also accepted: `--width`, `--height`, `--codec`, `--bitrate`, `--quality`. Killing `_synth` with

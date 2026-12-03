@@ -8,7 +8,7 @@ import ScreenCaptureKit
 final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private enum State { case starting, recording, stopping }
 
-    private let queue = DispatchQueue(label: "kap-helper.record", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "rekap-helper.record", qos: .userInteractive)
     private let launchUptime: TimeInterval
     private var state = State.starting
     private var pendingStop: String?
@@ -102,7 +102,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         config.queueDepth = 6
         config.showsCursor = options.showCursor ?? true
         config.showMouseClicks = options.highlightClicks ?? false
-        config.streamName = "Kap"
+        config.streamName = "reKap"
         if !hdr {
             // Biplanar 4:2:0 video range is the hardware encoder's native input: no conversion pass.
             config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange

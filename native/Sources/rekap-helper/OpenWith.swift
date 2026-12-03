@@ -8,7 +8,7 @@ enum OpenWith {
         let workspace = NSWorkspace.shared
         let iconSize = try args.int("icon-size")
 
-        // Listing by extension needs no file on disk (Kap builds its menus before any export exists).
+        // Listing by extension needs no file on disk (reKap builds its menus before any export exists).
         if let ext = args.string("extension") {
             guard let type = UTType(filenameExtension: ext) else {
                 throw HelperError("Unknown file extension \(ext)", code: "usage")

@@ -35,7 +35,7 @@ enum Output {
     }
 
     static func log(_ message: String) {
-        FileHandle.standardError.write(Data(("kap-helper: " + message + "\n").utf8))
+        FileHandle.standardError.write(Data(("rekap-helper: " + message + "\n").utf8))
     }
 
     static func errorObject(_ error: any Error) -> [String: Any] {

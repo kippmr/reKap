@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "kap-helper",
+    name: "rekap-helper",
     platforms: [.macOS(.v27)],
     products: [
-        .executable(name: "kap-helper", targets: ["kap-helper"])
+        .executable(name: "rekap-helper", targets: ["rekap-helper"])
     ],
     targets: [
         .executableTarget(
-            name: "kap-helper",
-            path: "Sources/kap-helper",
+            name: "rekap-helper",
+            path: "Sources/rekap-helper",
             swiftSettings: [.swiftLanguageMode(.v6)]
         )
     ]

@@ -25,7 +25,7 @@ enum RecordCommand {
             }
             recorder.requestStop(reason: "stdin-closed")
         }
-        reader.name = "kap-helper.stdin"
+        reader.name = "rekap-helper.stdin"
         reader.start()
 
         try await recorder.start(options: options)
