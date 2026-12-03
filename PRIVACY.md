@@ -13,6 +13,7 @@ All our traffic is served over [HTTPS](https://en.wikipedia.org/wiki/HTTPS). Our
 We do not allow any [third-party cookies](https://en.wikipedia.org/wiki/HTTP_cookie#Third-party_cookie) and do not attempt to identify you, track you or associate your data across devices and services, nor do we use cookies to serve advertising.
 
 **Authorised cookies:**
+
 - `_g` for Google Analytics
 - `_gat_gtag_UA_84705099_3` for Google Analytics
 - `_gid` for Google Analytics
@@ -68,4 +69,4 @@ You can unsubscribe from emails regarding Kap at any time by using the unsubscri
 
 We'd love to hear from you! [Open an issue](https://github.com/wulkano/kap/issues/new) or [send an email](mailto:hello@wulkano.com) to help shape and strengthen our stance on privacy.
 
-*Updated May 24, 2018*
+_Updated May 24, 2018_

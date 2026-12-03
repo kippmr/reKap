@@ -20,8 +20,8 @@ Tip: You can use modern JavaScript features like async/await in your plugin.
 - The readme should follow the style of [`kap-giphy`](https://github.com/wulkano/kap-giphy).
 - Your plugin must be tested, preferably using [`kap-plugin-test`](https://github.com/SamVerschueren/kap-plugin-test) and [`kap-plugin-mock-context`](https://github.com/samverschueren/kap-plugin-mock-context). [Example](https://github.com/wulkano/kap-giphy/blob/main/test/test.js).
 - The package.json file can include a `kap` object with the following options:
-    - `version`: a [semver range](https://nodesource.com/blog/semver-a-primer/) of the Kap versions your plugin supports. Defaults to `*`.
-    - `macosVersion`: a [semver range](https://nodesource.com/blog/semver-a-primer/) of the macOS versions your plugin supports. Defaults to `*`.
+  - `version`: a [semver range](https://nodesource.com/blog/semver-a-primer/) of the Kap versions your plugin supports. Defaults to `*`.
+  - `macosVersion`: a [semver range](https://nodesource.com/blog/semver-a-primer/) of the macOS versions your plugin supports. Defaults to `*`.
 
 - **Deprecation notice:** If your plugin only supports specific versions of Kap, include a `kapVersion` field in the package.json with a [semver range](https://nodesource.com/blog/semver-a-primer/). This is still supported but will be removed at some point in favor of `kap.version`.
 
@@ -29,7 +29,7 @@ Tip: You can use modern JavaScript features like async/await in your plugin.
 
 When you develop a plugin it’s useful to be able to try it out in Kap. In the directory of your plugin, run `$ npm link`, go to `~/Library/Application Support/Kap/plugins` and run `$ npm link plugin-name `, and then add `"plugin-name": "latest"` to the `"dependencies"` in the package.json there. Your plugin should now be shown in Kap.
 
-When Kap is built for production, it prunes dependencies at launch time. In order to avoid any issues, make sure to run `$ npm link` after launching Kap, and make sure to re-run it if you restart Kap. Alternatively, you can run Kap in dev mode by downloading the source and running `$ yarn start`.
+When Kap is built for production, it prunes dependencies at launch time. In order to avoid any issues, make sure to run `$ npm link` after launching Kap, and make sure to re-run it if you restart Kap. Alternatively, you can run Kap in dev mode by downloading the source and running `$ pnpm dev`.
 
 ## Services
 
@@ -74,17 +74,15 @@ const config = {
     type: 'string',
     minLength: 13,
     default: '',
-    required: true
-  }
+    required: true,
+  },
 };
 
 const giphy = {
   title: 'Share to GIPHY',
-  formats: [
-    'gif'
-  ],
+  formats: ['gif'],
   action,
-  config
+  config,
 };
 
 exports.shareServices = [giphy];
@@ -142,18 +140,18 @@ const action = async context => {
 const config = {
   percent: {
     title: 'Slow Down Percentage',
-  type: 'number',
-  maximum: 1,
-  minimum: 0,
+    type: 'number',
+    maximum: 1,
+    minimum: 0,
     default: 0.5,
-    required: true
-  }
+    required: true,
+  },
 };
 
 const slowDown = {
   title: 'Slow Down',
   action,
-  config
+  config,
 };
 
 exports.editServices = [slowDown];
@@ -179,16 +177,12 @@ Example (reversing a video):
 
 ```js
 const reverseAction = async context => {
-  return context.convert([
-    '-i',
-    context.inputPath,
-    '-vf', 'reverse',
-    context.outputPath
-  ], 'Reversing');
+  return context.convert(['-i', context.inputPath, '-vf', 'reverse', context.outputPath], 'Reversing');
 
   // Will call ffmpeg -i {inputPath} -vf reverse {outputPath}
 };
 ```
+
 - `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
 - `.request()`: Do a network request, like uploading. It’s a wrapper around [`got`](https://github.com/sindresorhus/got).
 - `.copyToClipboard(text)`: Copy text to the clipboard. If you for example copy a link to the uploaded recording to the clipboard, don’t forget to `.notify()` the user about it.
@@ -207,12 +201,7 @@ Example:
 const PCancelable = require('p-cancelable');
 
 const action = PCancelable.fn(async (context, onCancel) => {
-  const process = context.convert([
-    '-i',
-    context.inputPath,
-    '-vf', 'reverse',
-    context.outputPath
-  ], 'Reversing');
+  const process = context.convert(['-i', context.inputPath, '-vf', 'reverse', context.outputPath], 'Reversing');
 
   onCancel(() => {
     process.cancel();
@@ -263,15 +252,15 @@ const config = {
     type: 'string',
     minLength: 13,
     default: '',
-    required: true
-  }
+    required: true,
+  },
 };
 
 const doNotDisturb = {
   title: 'Silence Notifications',
   willStartRecording,
   didStopRecording,
-  config
+  config,
 };
 
 exports.recordServices = [doNotDisturb];
@@ -288,7 +277,7 @@ You can use this to check if you have enough permissions for the service to work
 The hook functions receive a `context` argument with some metadata and utility methods.
 
 - `.state`: An object that will be shared and passed to all hooks in the same recording process. It can be useful to persist data between the different hooks.
-    - `state.persistedState`: An object under `state` which should only contain serializable fields. It will be passed to the `cleanUp` hook if Kap didn't shut down correctly last time it was run. Use this to store fields necessary to clean up remaining effects.
+  - `state.persistedState`: An object under `state` which should only contain serializable fields. It will be passed to the `cleanUp` hook if Kap didn't shut down correctly last time it was run. Use this to store fields necessary to clean up remaining effects.
 - `.apertureOptions`: An object with the options passed to [Aperture](https://github.com/wulkano/aperture-node). The API is described [here](https://github.com/wulkano/aperture-node#options).
 - `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
 - `.request()`: Do a network request, like uploading. It’s a wrapper around [`got`](https://github.com/sindresorhus/got).
@@ -306,7 +295,7 @@ The config system uses [JSON Schema](http://json-schema.org) which lets you desc
 
 It’s recommended to set an empty `default` property for required config keys, so the user can just fill them out.
 
-The `title` property must be defined for each config key. *(We’ll use it in the future to render your config directly in the UI)*
+The `title` property must be defined for each config key. _(We’ll use it in the future to render your config directly in the UI)_
 
 Example:
 
@@ -342,8 +331,8 @@ const config = {
     title: 'Color',
     customType: 'hexColor',
     required: true,
-    default: '#007aff'
-  }
+    default: '#007aff',
+  },
 };
 ```
 
@@ -359,13 +348,15 @@ const config = {
     title: 'Toggle Unicorn Mode',
     customType: 'keyboardShortcut',
     required: true,
-    default: 'Command+Shift+5'
-  }
+    default: 'Command+Shift+5',
+  },
 };
 
 // Later
 
-electron.globalShortcut.register(config.get('shortcut'), () => { /* ... */ });
+electron.globalShortcut.register(config.get('shortcut'), () => {
+  /* ... */
+});
 ```
 
 **Note:** Kap will not register any action for the keyboard shortcut. That is up to the plugin implementation.
@@ -373,11 +364,13 @@ electron.globalShortcut.register(config.get('shortcut'), () => { /* ... */ });
 ## General APIs
 
 Every type of plugin and service can additionally export the following:
+
 - `didInstall(config)`: A hook that will be called when the plugin is first installed.
 - `didConfigChange(newValues, oldValues, config)`: A hook that will be called whenever the config of the plugin is changed.
 - `willUninstall(config)`: A hook that will be called when a plugin is being uninstalled. It can be used to clean up artifacts.
 
 In addition to these, each plugin needs to export at least one of the following:
+
 - `shareServices`: an array of share services and described above
 - `editServices`: an array of edit services and described above
 - `recordServices`: an array of record services and described above

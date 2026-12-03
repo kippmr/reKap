@@ -2,13 +2,19 @@
 
 ## Developing Kap
 
-Run `yarn dev` in one terminal tab to start watch mode, and in another tab, run `yarn start` to launch Kap.
+Run `pnpm dev` to start the renderer dev server ([Vite](https://vite.dev), with hot module replacement), rebuild the main process on change, and launch Kap.
 
-We strongly recommend installing an [XO editor plugin](https://github.com/sindresorhus/xo#editor-plugins) for JavaScript linting and a [Stylelint editor plugin](https://github.com/stylelint/stylelint/blob/master/docs/user-guide/integrations/editor.md) for CSS linting. Both of these support auto-fix on save.
+The renderer (`renderer/`) is a React app built by Vite with one HTML entry per window (`renderer/windows/<window>/`). Components are styled with [CSS Modules](https://github.com/css-modules/css-modules) (`component.module.css` next to `component.tsx`); `renderer/styles/global.css` holds the variables and the few classes shared by every window.
+
+Linting is done with [oxlint](https://oxc.rs/docs/guide/usage/linter) and formatting with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) (`pnpm lint`, `pnpm format`). We recommend installing the [Oxc editor extension](https://oxc.rs/docs/guide/usage/linter/editors), which supports fix and format on save.
+
+## Bundled ffmpeg and gifsicle
+
+Kap ships its own arm64 builds of ffmpeg and gifsicle. `pnpm build:vendor` builds them from pinned upstream sources into `vendor/bin` (`scripts/build-ffmpeg.sh`, `scripts/build-gifsicle.sh`); `pnpm dist` expects them to be there. [`vendor/README.md`](vendor/README.md) lists the versions and licences (the ffmpeg binary is GPL) and how to update them.
 
 ## Releasing a new version
 
-*(You can do all the steps on github.com)*
+_(You can do all the steps on github.com)_
 
 - Go to https://github.com/wulkano/kap/releases
 - Click `Draft a new release`
@@ -17,8 +23,8 @@ We strongly recommend installing an [XO editor plugin](https://github.com/sindre
 - Write release notes
 - Click `Save draft`
 - Change `version` [here](https://github.com/wulkano/kap/blob/main/package.json#L4) to the new version and use the version number as the commit title (Example: `2.0.0`)
-- CircleCI will now build the app and add the binaries to the release
-- When CircleCI has attached the binaries to the release, click `Edit` on the release, and then click `Publish release`
+- Build the app locally with `pnpm dist` and attach the binaries from the `dist` folder to the release
+- Click `Edit` on the release, and then click `Publish release`
 
 ## Releasing a new beta version
 
@@ -28,5 +34,5 @@ We strongly recommend installing an [XO editor plugin](https://github.com/sindre
 - Amend the "Beta build customizations" commit: `git add . && git commit --amend`
 - Force push to the `beta` branch: `git push --force`
 - Tag a release with the version number in package.json and push it: `git tag -a "v2.0.0-beta.3" -m "v2.0.0-beta.3" && git push --follow-tags`
-- Wait for CircleCI to add the binaries to a new GitHub Releases draft
-- Go to the release draft that is created for you, check `This is a pre-release`, and press `Publish release`
+- Build the app with `pnpm dist`, create a GitHub Releases draft for the tag, and attach the binaries from the `dist` folder
+- Check `This is a pre-release`, and press `Publish release`
