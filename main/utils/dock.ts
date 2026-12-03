@@ -2,7 +2,7 @@ import {app, BrowserWindow} from 'electron';
 
 import {getWindowKind} from './ipc';
 
-// Kap lives in the menu bar: it only shows up in the Dock (and gets an application menu) while
+// reKap lives in the menu bar: it only shows up in the Dock (and gets an application menu) while
 // one of its regular windows is visible. The cropper overlay does not count.
 let currentPolicy: 'regular' | 'accessory' | undefined;
 

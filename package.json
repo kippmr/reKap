@@ -1,19 +1,19 @@
 {
-  "name": "kap",
-  "version": "3.6.0",
+  "name": "rekap",
+  "version": "1.0.0",
   "private": true,
-  "description": "An open-source screen recorder built with web technology",
-  "homepage": "https://getkap.co",
-  "license": "MIT",
-  "author": "Wulkano <hello@wulkano.com> (https://wulkano.com)",
-  "repository": "wulkano/kap",
+  "description": "A screen recorder for macOS, based on Kap",
+  "homepage": "https://github.com/kippmr/reKap",
+  "license": "GPL-3.0-or-later",
+  "author": "Matthew Kipp (https://github.com/kippmr)",
+  "repository": "kippmr/reKap",
   "type": "module",
   "main": "./dist-js/index.js",
   "scripts": {
     "dev": "node scripts/develop.mjs",
     "build:main": "node scripts/build-main.mjs",
     "build:renderer": "vite build --config renderer/vite.config.ts",
-    "build:native": "swift build -c release --package-path native --arch arm64 && mkdir -p native/bin && cp \"$(swift build -c release --package-path native --arch arm64 --show-bin-path)/kap-helper\" native/bin/kap-helper",
+    "build:native": "swift build -c release --package-path native --arch arm64 && mkdir -p native/bin && cp \"$(swift build -c release --package-path native --arch arm64 --show-bin-path)/rekap-helper\" native/bin/rekap-helper",
     "build:gifsicle": "scripts/build-gifsicle.sh",
     "build:ffmpeg": "scripts/build-ffmpeg.sh",
     "build:vendor": "pnpm build:gifsicle && pnpm build:ffmpeg",
@@ -70,7 +70,7 @@
   },
   "packageManager": "pnpm@12.18.0",
   "bundle": {
-    "name": "Kap"
+    "name": "reKap"
   },
-  "productName": "Kap"
+  "productName": "reKap"
 }

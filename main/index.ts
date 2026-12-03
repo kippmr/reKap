@@ -48,7 +48,7 @@ app.on('will-finish-launching', () => {
   });
 });
 
-// Kap lives in the menu bar: it stays running without windows
+// reKap lives in the menu bar: it stays running without windows
 app.on('window-all-closed', () => {
   updateDockVisibility();
 });
@@ -103,15 +103,18 @@ const initializeInBackground = () => {
 
   // A menu bar app: no Dock icon until a regular window is showing (see utils/dock.ts)
   app.setActivationPolicy('accessory');
-  app.setAboutPanelOptions({copyright: 'Copyright © Wulkano'});
+  app.setAboutPanelOptions({copyright: 'Copyright © 2026 Matthew Kipp. Based on Kap, copyright © Wulkano.'});
 
   initializeTray();
   initializeGlobalAccelerators();
   setUpExportsListeners();
   initializeInBackground();
 
-  if (!app.isDefaultProtocolClient('kap')) {
-    app.setAsDefaultProtocolClient('kap');
+  // `rekap://` is ours; `kap://` is what existing Kap plugins use for their OAuth callbacks
+  for (const scheme of ['rekap', 'kap']) {
+    if (!app.isDefaultProtocolClient(scheme)) {
+      app.setAsDefaultProtocolClient(scheme);
+    }
   }
 
   if (filesToOpen.length > 0) {

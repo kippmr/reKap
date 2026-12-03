@@ -6,10 +6,10 @@ import {app, type BrowserWindow} from 'electron';
 export const isDevelopment = !app.isPackaged;
 
 // Set by scripts/develop.mjs to the Vite dev server. Without it, the build in renderer/out
-// is served through the `kap://app/` protocol (see ./protocol.ts).
-const rendererDevelopmentUrl = process.env.KAP_RENDERER_URL?.replace(/\/+$/, '');
+// is served through the `rekap://app/` protocol (see ./protocol.ts).
+const rendererDevelopmentUrl = process.env.REKAP_RENDERER_URL?.replace(/\/+$/, '');
 
-export const RENDERER_SCHEME = 'kap';
+export const RENDERER_SCHEME = 'rekap';
 export const RENDERER_HOST = 'app';
 
 export const rendererOrigin = rendererDevelopmentUrl
@@ -26,7 +26,7 @@ export const isRendererUrl = (url: string | undefined) => {
   try {
     const {protocol, host, origin} = new URL(url);
 
-    // Custom schemes report an opaque origin, so compare scheme and host for the `kap:` case
+    // Custom schemes report an opaque origin, so compare scheme and host for the `rekap:` case
     return rendererDevelopmentUrl
       ? origin === rendererOrigin
       : protocol === `${RENDERER_SCHEME}:` && host === RENDERER_HOST;
@@ -47,7 +47,7 @@ export const loadRoute = (window: BrowserWindow, routeName: string) => {
   // Failures (dev server not running, renderer not built) are reported through `did-fail-load`
   window.loadURL(getRouteUrl(routeName)).catch(() => {});
 
-  if (process.env.KAP_DEVTOOLS) {
+  if (process.env.REKAP_DEVTOOLS) {
     window.webContents.openDevTools({mode: 'detach'});
   }
 };

@@ -13,7 +13,7 @@
 }
 
 .switch:not(.disabled):focus {
-  border-color: var(--kap);
+  border-color: var(--rekap);
 }
 
 .toggle {
@@ -33,7 +33,7 @@
 
 .checked .toggle {
   left: calc(100% - 2.2rem);
-  background: var(--kap);
+  background: var(--rekap);
 }
 
 .disabled {

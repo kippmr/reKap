@@ -9,7 +9,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const port = Number(process.env.KAP_RENDERER_PORT ?? 8000);
+const port = Number(process.env.REKAP_RENDERER_PORT ?? 8000);
 const children = new Set();
 
 const run = (command, arguments_, options = {}) => {
@@ -72,7 +72,7 @@ const electron = run(bin('electron'), ['.'], {
   env: {
     ...process.env,
     NODE_ENV: 'development',
-    KAP_RENDERER_URL: `http://localhost:${port}`,
+    REKAP_RENDERER_URL: `http://localhost:${port}`,
   },
 });
 // `code` is null when Electron was killed by a signal.

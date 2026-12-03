@@ -171,8 +171,9 @@ const handleRecording = async (recording: ActiveRecording) => {
   });
 
   return windowManager.dialog?.open({
-    title: "Kap didn't shut down correctly.",
-    detail: 'Looks like Kap crashed during a recording. Kap was able to locate the file and it appears to be playable.',
+    title: "reKap didn't shut down correctly.",
+    detail:
+      'Looks like reKap crashed during a recording. reKap was able to locate the file and it appears to be playable.',
     buttons: [
       'Close',
       {
@@ -220,15 +221,15 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
 
   if (!fs.existsSync(recording.filePath)) {
     return windowManager.dialog?.open({
-      title: "Kap didn't shut down correctly.",
-      detail: 'Looks like Kap crashed during a recording. Unfortunately, the recording could not be found.',
+      title: "reKap didn't shut down correctly.",
+      detail: 'Looks like reKap crashed during a recording. Unfortunately, the recording could not be found.',
       buttons: ['Close'],
     });
   }
 
   return windowManager.dialog?.open({
-    title: "Kap didn't shut down correctly.",
-    detail: `Looks like Kap crashed during a recording. We were able to locate the file. Unfortunately, it appears to be corrupt.\n\n${error}`,
+    title: "reKap didn't shut down correctly.",
+    detail: `Looks like reKap crashed during a recording. We were able to locate the file. Unfortunately, it appears to be corrupt.\n\n${error}`,
     message: 'We can attempt to repair the recording.',
     cancelId: 0,
     defaultId: 3,
@@ -242,7 +243,7 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
 
           if (!outputPath) {
             return updateUi({
-              message: 'Kap was unable to repair the recording.',
+              message: 'reKap was unable to repair the recording.',
               defaultId: 2,
               buttons: failedButtons,
             });

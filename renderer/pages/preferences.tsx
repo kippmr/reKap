@@ -16,7 +16,7 @@ const PreferencesPage = () => {
   const [overlay, setOverlay] = useState(false);
 
   useEffect(() => {
-    const {preferences} = globalThis.kap;
+    const {preferences} = globalThis.rekap;
     const initialOptions = preferences.getInitialOptions();
 
     if (initialOptions) {

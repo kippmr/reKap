@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 const renderer = import.meta.dirname;
 
 // One HTML entry per window (renderer/windows/<name>/index.html): each window only loads the code
-// and styles of its own page, the rest is shared chunks. Main loads them as `kap://app/<name>/`
+// and styles of its own page, the rest is shared chunks. Main loads them as `rekap://app/<name>/`
 // (or from the dev server), see main/utils/routes.ts.
 const windows = ['cropper', 'editor', 'exports', 'preferences', 'config', 'dialog'];
 
@@ -16,8 +16,8 @@ const developmentContentSecurityPolicy = [
   "default-src 'none'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: kap-media:",
-  'media-src kap-media:',
+  "img-src 'self' data: rekap-media:",
+  'media-src rekap-media:',
   "connect-src 'self' ws://localhost:*",
   "base-uri 'none'",
   "form-action 'none'",

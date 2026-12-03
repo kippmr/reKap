@@ -78,7 +78,7 @@ const Select = <T,>(props: Props<T>) => {
       };
     };
 
-    globalThis.kap.menu.popup(
+    globalThis.rekap.menu.popup(
       options.map(opt => convertToMenuTemplate(opt)),
       {
         x: Math.round(boundingRect.left),

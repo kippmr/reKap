@@ -19,7 +19,7 @@ import {temporaryFile} from './utils/temp';
 import {Recording} from './video';
 import {windowManager} from './windows/manager';
 
-// Client of `kap-helper record`: one long-lived child process per recording that reports
+// Client of `rekap-helper record`: one long-lived child process per recording that reports
 // JSON-line events on stdout and takes `pause` / `resume` / `stop` on stdin.
 
 // Resolve the helper path at load, so spawning is the only latency when a recording starts
@@ -267,7 +267,7 @@ export const startRecording = async (options: StartRecordingOptions) => {
       microphoneDeviceId: recordingOptions.audioDeviceId,
       systemAudio: recordingOptions.recordSystemAudio,
       codec: recordingOptions.videoCodec,
-      // Keep Kap's own windows (the cropper overlay) out of the recording
+      // Keep reKap's own windows (the cropper overlay) out of the recording
       excludePids: [process.pid],
     }),
   ]);

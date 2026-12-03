@@ -4,9 +4,9 @@ const WindowStateContext = createContext<any>(undefined);
 
 export const WindowStateProvider = (props: {children: ReactNode}) => {
   // Available synchronously: the preload received it with the window
-  const [windowState, setWindowState] = useState<unknown>(() => globalThis.kap.window.getState());
+  const [windowState, setWindowState] = useState<unknown>(() => globalThis.rekap.window.getState());
 
-  useEffect(() => globalThis.kap.window.onStateChange(setWindowState), []);
+  useEffect(() => globalThis.rekap.window.onStateChange(setWindowState), []);
 
   return <WindowStateContext.Provider value={windowState}>{props.children}</WindowStateContext.Provider>;
 };

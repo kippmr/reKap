@@ -131,7 +131,7 @@ const Overlay = ({children}: {children?: ReactNode}) => {
       isReadyRef.current = true;
       setIsReady(true);
       schedule();
-      globalThis.kap.window.ready();
+      globalThis.rekap.window.ready();
     });
 
     return () => {

@@ -24,7 +24,7 @@ export type DialogOptions = {
   cancelId?: number;
 };
 
-// The handler of the dialog shown in each dialog window, for `kap.dialogWindow.performAction()`
+// The handler of the dialog shown in each dialog window, for `rekap.dialogWindow.performAction()`
 const actionHandlers = new Map<BrowserWindow, (index: number) => Promise<void>>();
 
 const showDialog = async (options: DialogOptions) =>

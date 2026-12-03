@@ -137,7 +137,7 @@ const ShortcutInput = ({shortcut = '', onChange, tabIndex}: ShortcutInputProps) 
   const openMenu = () => {
     const {left, top} = boxRef.current!.getBoundingClientRect();
 
-    globalThis.kap.menu.popup(
+    globalThis.rekap.menu.popup(
       presets.map(accelerator => ({
         label: accelerator
           .split('+')

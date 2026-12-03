@@ -16,7 +16,7 @@ type Props = {
 const Preview = ({time, labelTime, duration, hidePreview}: Props) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const {filePath, previewFilePath} = useEditorWindowState();
-  const source = globalThis.kap.media.url(previewFilePath ?? filePath);
+  const source = globalThis.rekap.media.url(previewFilePath ?? filePath);
 
   useEffect(() => {
     if (!hidePreview && videoRef.current && Number.isFinite(time)) {

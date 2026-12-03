@@ -95,7 +95,7 @@ class Plugins extends React.Component<PluginsProps> {
                 <EmptyTab
                   showIcon
                   title="No plugins yet"
-                  subtitle="Customize Kap to your liking with plugins."
+                  subtitle="Customize reKap to your liking with plugins."
                   link="Browse"
                   onClick={() => selectTab('discover')}
                 />

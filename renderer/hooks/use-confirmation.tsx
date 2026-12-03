@@ -9,7 +9,7 @@ type UseConfirmationOptions = {
 
 export const useConfirmation = (callback: () => void, options: UseConfirmationOptions) =>
   useCallback(async () => {
-    const {response} = await globalThis.kap.dialog.showMessageBox({
+    const {response} = await globalThis.rekap.dialog.showMessageBox({
       type: 'question',
       buttons: [options.confirmButtonText, options.cancelButtonText ?? 'Cancel'],
       defaultId: 0,

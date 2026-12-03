@@ -36,7 +36,7 @@ const Video = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const {filePath, previewFilePath} = useEditorWindowState();
   // H264 and HEVC play as they are, anything else was transcoded by main for the preview
-  const source = globalThis.kap.media.url(previewFilePath ?? filePath);
+  const source = globalThis.rekap.media.url(previewFilePath ?? filePath);
   const [poster, setPoster] = useState<string>();
 
   const videoTimeContainer = VideoTimeContainer.useContainer();
@@ -63,7 +63,7 @@ const Video = () => {
     let isMounted = true;
     (async () => {
       try {
-        const image = await globalThis.kap.editor.getPoster();
+        const image = await globalThis.rekap.editor.getPoster();
 
         if (isMounted && image && video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
           setPoster(image);
@@ -100,11 +100,11 @@ const Video = () => {
     }
 
     // Resolves when the menu has closed
-    await globalThis.kap.menu.popup([
+    await globalThis.rekap.menu.popup([
       {
         label: 'Snapshot',
         click() {
-          globalThis.kap.editor.saveSnapshot(video.currentTime);
+          globalThis.rekap.editor.saveSnapshot(video.currentTime);
         },
       },
     ]);

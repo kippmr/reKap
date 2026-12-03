@@ -6,7 +6,7 @@ import Store from 'electron-store';
 import {windowManager} from '../windows/manager';
 import {runJson} from './helper';
 
-// Another application's window, as reported by `kap-helper windows`.
+// Another application's window, as reported by `rekap-helper windows`.
 // Bounds are global points with a top-left origin, like Electron's `screen` module uses.
 export type MacWindow = {
   windowId: number;
@@ -19,7 +19,7 @@ export type MacWindow = {
   icon?: string;
 };
 
-const APP_BLACKLIST = new Set(['Kap', 'Kap Beta']);
+const APP_BLACKLIST = new Set(['reKap', 'reKap Beta']);
 
 type AppUsage = {
   count: number;

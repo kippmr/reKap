@@ -1,13 +1,13 @@
-import KapWindow from './kap-window';
 import {windowManager} from './manager';
+import RekapWindow from './rekap-window';
 
-let exportsKapWindow: KapWindow | undefined;
+let exportsRekapWindow: RekapWindow | undefined;
 
 const openExportsWindow = async () => {
-  if (exportsKapWindow) {
-    exportsKapWindow.browserWindow.focus();
+  if (exportsRekapWindow) {
+    exportsRekapWindow.browserWindow.focus();
   } else {
-    exportsKapWindow = new KapWindow({
+    exportsRekapWindow = new RekapWindow({
       title: 'Exports',
       width: 320,
       height: 360,
@@ -21,22 +21,22 @@ const openExportsWindow = async () => {
       route: 'exports',
     });
 
-    const exportsWindow = exportsKapWindow.browserWindow;
+    const exportsWindow = exportsRekapWindow.browserWindow;
 
     const titleBarHeight = 37;
     exportsWindow.setSheetOffset(titleBarHeight);
 
     exportsWindow.on('close', () => {
-      exportsKapWindow = undefined;
+      exportsRekapWindow = undefined;
     });
 
-    await exportsKapWindow.whenReady();
+    await exportsRekapWindow.whenReady();
   }
 
-  return exportsKapWindow.browserWindow;
+  return exportsRekapWindow.browserWindow;
 };
 
-const getExportsWindow = () => exportsKapWindow?.browserWindow;
+const getExportsWindow = () => exportsRekapWindow?.browserWindow;
 
 windowManager.setExports({
   open: openExportsWindow,

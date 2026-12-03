@@ -1,6 +1,6 @@
 import Store from 'electron-store';
 
-// Main process only. The renderer reads and writes flags through `window.kap.flags`.
+// Main process only. The renderer reads and writes flags through `window.rekap.flags`.
 export type Flags = {
   backgroundEditorConversion: boolean;
   editorDragTooltip: boolean;

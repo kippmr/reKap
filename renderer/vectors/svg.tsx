@@ -7,7 +7,7 @@ import styles from './svg.module.css';
 
 const defaultProps = {
   fill: 'var(--icon-color)',
-  activeFill: 'var(--kap)',
+  activeFill: 'var(--rekap)',
   hoverFill: 'var(--icon-hover-color)',
   size: '24px',
   active: false,

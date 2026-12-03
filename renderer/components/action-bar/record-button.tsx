@@ -133,7 +133,7 @@ const RecordButton = ({
 
     willStartRecording();
 
-    globalThis.kap.recording.start({
+    globalThis.rekap.recording.start({
       cropperBounds: {
         x: x!,
         y: y!,

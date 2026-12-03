@@ -12,7 +12,7 @@ type LinkProps = {
 };
 
 export const Link = ({href, children}: LinkProps) => (
-  <span className={styles.externalLink} onClick={() => globalThis.kap.shell.openExternal(href)}>
+  <span className={styles.externalLink} onClick={() => globalThis.rekap.shell.openExternal(href)}>
     {children}
   </span>
 );

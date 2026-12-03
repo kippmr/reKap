@@ -1,5 +1,5 @@
 .external-link {
-  color: var(--kap);
+  color: var(--rekap);
   text-decoration: none;
   cursor: pointer;
 }
@@ -102,7 +102,7 @@
 }
 
 .link {
-  color: var(--kap);
+  color: var(--rekap);
   cursor: pointer;
 }
 

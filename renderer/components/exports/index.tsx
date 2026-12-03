@@ -14,7 +14,7 @@ const Exports = () => {
   // The rows show the window when they have loaded. Without any there is nothing to wait for.
   useEffect(() => {
     if (!isLoading && state.length === 0) {
-      globalThis.kap.window.ready();
+      globalThis.rekap.window.ready();
     }
   }, [isLoading, state.length]);
 

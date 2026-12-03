@@ -33,7 +33,7 @@ class Categories extends React.Component<CategoriesProps> {
     if (!previousProps.isMounted && this.props.isMounted) {
       // The settings are available synchronously: show the window as soon as they are painted
       requestAnimationFrame(() => {
-        globalThis.kap.window.ready();
+        globalThis.rekap.window.ready();
       });
     }
   }

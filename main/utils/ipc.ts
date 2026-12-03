@@ -6,11 +6,11 @@ import {isRendererUrl} from './routes';
 // Main-process side of the transport described in common/bridge.ts. The renderer-facing
 // handlers themselves live in ../bridge.ts.
 
-export const INVOKE_CHANNEL = 'kap:invoke';
-export const EVENT_CHANNEL = 'kap:event';
-export const REQUEST_CHANNEL = 'kap:request';
-export const RESPONSE_CHANNEL = 'kap:response';
-export const BOOTSTRAP_CHANNEL = 'kap:bootstrap';
+export const INVOKE_CHANNEL = 'rekap:invoke';
+export const EVENT_CHANNEL = 'rekap:event';
+export const REQUEST_CHANNEL = 'rekap:request';
+export const RESPONSE_CHANNEL = 'rekap:response';
+export const BOOTSTRAP_CHANNEL = 'rekap:bootstrap';
 
 type WindowRecord = {
   kind: WindowKind;
@@ -62,12 +62,12 @@ export const markWindowReady = (webContents: WebContents) => {
   }
 };
 
-// How long to wait for the page to call `kap.window.ready()` after it has loaded. If it never
+// How long to wait for the page to call `rekap.window.ready()` after it has loaded. If it never
 // does (for example because it crashed while rendering) the window is shown anyway.
 const READY_TIMEOUT = 3000;
 
 /**
-Resolves when the page has called `kap.window.ready()`.
+Resolves when the page has called `rekap.window.ready()`.
 */
 export const whenWindowReady = async (window: BrowserWindow) =>
   new Promise<void>(resolve => {

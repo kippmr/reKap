@@ -19,10 +19,10 @@ export const useEditorWindowSizeEffect = (isConversionWindowState: boolean) => {
     }
 
     const previousSize = previousWindowSizeRef.current;
-    const kapWindow = globalThis.kap.window;
+    const rekapWindow = globalThis.rekap.window;
 
     (async () => {
-      const bounds = await kapWindow.getBounds();
+      const bounds = await rekapWindow.getBounds();
 
       if (isConversionWindowState) {
         previousWindowSizeRef.current = {
@@ -30,16 +30,16 @@ export const useEditorWindowSizeEffect = (isConversionWindowState: boolean) => {
           height: bounds.height,
         };
 
-        await kapWindow.setBounds(
+        await rekapWindow.setBounds(
           resizeKeepingCenter(bounds, {width: CONVERSION_WIDTH, height: CONVERSION_HEIGHT}),
           true,
         );
-        kapWindow.setResizable(false);
-        kapWindow.setFullScreenable(false);
+        rekapWindow.setResizable(false);
+        rekapWindow.setFullScreenable(false);
       } else {
-        await kapWindow.setResizable(true);
-        kapWindow.setFullScreenable(true);
-        kapWindow.setBounds(resizeKeepingCenter(bounds, previousSize), true);
+        await rekapWindow.setResizable(true);
+        rekapWindow.setFullScreenable(true);
+        rekapWindow.setBounds(resizeKeepingCenter(bounds, previousSize), true);
       }
     })();
   }, [isConversionWindowState]);

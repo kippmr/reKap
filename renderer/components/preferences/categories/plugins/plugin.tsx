@@ -54,7 +54,7 @@ const Plugin = ({plugin, checked, disabled, onTransitionEnd, onClick, loading, o
 
   const onTitleClick = () => {
     if (plugin.link) {
-      globalThis.kap.shell.openExternal(plugin.link);
+      globalThis.rekap.shell.openExternal(plugin.link);
     }
   };
 

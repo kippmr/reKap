@@ -24,7 +24,7 @@
 }
 
 .select:focus {
-  border-color: var(--kap);
+  border-color: var(--rekap);
 }
 
 .select .label {

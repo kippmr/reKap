@@ -82,7 +82,7 @@ const openCropper = (display: Display, activeDisplayId?: number) => {
       },
     },
     {
-      // The page reads this with `kap.cropper.getDisplay()` (was the `display` message)
+      // The page reads this with `rekap.cropper.getDisplay()` (was the `display` message)
       args: displayInfo,
     },
   );
@@ -143,9 +143,9 @@ const openCropperWindow = async () => {
         type: 'warning',
         buttons: ['Open System Settings', 'Continue'],
         defaultId: 1,
-        message: 'Kap cannot access the microphone.',
+        message: 'reKap cannot access the microphone.',
         detail:
-          'Audio recording is enabled but Kap does not have access to the microphone. Continue without audio or grant Kap access to the microphone in System Settings.',
+          'Audio recording is enabled but reKap does not have access to the microphone. Continue without audio or grant reKap access to the microphone in System Settings.',
         cancelId: 2,
       });
 

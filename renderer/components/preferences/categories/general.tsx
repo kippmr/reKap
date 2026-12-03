@@ -25,13 +25,13 @@ type GeneralProps = Pick<
   | 'shortcuts'
   | 'shortcutMap'
 > &
-  Required<Pick<PreferencesState, 'audioDevices' | 'kapturesDir'>> &
+  Required<Pick<PreferencesState, 'audioDevices' | 'rekapturesDir'>> &
   Pick<
     PreferencesContainer,
     | 'toggleSetting'
     | 'toggleRecordAudio'
     | 'setAudioInputDeviceId'
-    | 'pickKapturesDir'
+    | 'pickRekapturesDir'
     | 'setOpenOnStartup'
     | 'updateShortcut'
     | 'toggleShortcuts'
@@ -40,16 +40,16 @@ type GeneralProps = Pick<
 class General extends React.Component<GeneralProps> {
   static defaultProps = {
     audioDevices: [],
-    kapturesDir: '',
+    rekapturesDir: '',
     category: 'general',
   };
-  openKapturesDir = () => {
-    globalThis.kap.shell.openKapturesDir();
+  openRekapturesDir = () => {
+    globalThis.rekap.shell.openRekapturesDir();
   };
 
   override render() {
     const {
-      kapturesDir,
+      rekapturesDir,
       openOnStartup,
       showCursor,
       highlightClicks,
@@ -62,7 +62,7 @@ class General extends React.Component<GeneralProps> {
       setAudioInputDeviceId,
       audioDevices,
       recordAudio,
-      pickKapturesDir,
+      pickRekapturesDir,
       setOpenOnStartup,
       updateShortcut,
       toggleShortcuts,
@@ -77,7 +77,7 @@ class General extends React.Component<GeneralProps> {
       value: device.id,
     }));
 
-    const kapturesDirPath = kapturesDir.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
+    const rekapturesDirPath = rekapturesDir.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
     const tabIndex = category === 'general' ? 0 : -1;
     const fpsOptions = [
       {label: '30 FPS', value: false},
@@ -87,7 +87,7 @@ class General extends React.Component<GeneralProps> {
     return (
       <Category>
         {
-          <Item key="showCursor" parentItem title="Show cursor" subtitle="Display the mouse cursor in your Kaptures">
+          <Item key="showCursor" parentItem title="Show cursor" subtitle="Display the mouse cursor in your reKaptures">
             <Switch
               tabIndex={tabIndex}
               checked={showCursor}
@@ -157,17 +157,17 @@ class General extends React.Component<GeneralProps> {
             onSelect={value => toggleSetting('record60fps', value)}
           />
         </Item>
-        <Item key="openOnStartup" title="Start automatically" subtitle="Launch Kap on system startup">
+        <Item key="openOnStartup" title="Start automatically" subtitle="Launch reKap on system startup">
           <Switch tabIndex={tabIndex} checked={openOnStartup} onClick={setOpenOnStartup} />
         </Item>
         <Item
-          key="pickKapturesDir"
+          key="pickRekapturesDir"
           title="Save to…"
-          subtitle={kapturesDirPath}
-          tooltip={kapturesDir}
-          onSubtitleClick={this.openKapturesDir}
+          subtitle={rekapturesDirPath}
+          tooltip={rekapturesDir}
+          onSubtitleClick={this.openRekapturesDir}
         >
-          <Button tabIndex={tabIndex} title="Choose" onClick={pickKapturesDir} />
+          <Button tabIndex={tabIndex} title="Choose" onClick={pickRekapturesDir} />
         </Item>
         <Item
           key="lossyCompression"
@@ -192,7 +192,7 @@ export default connect(
     enableShortcuts,
     audioInputDeviceId,
     audioDevices,
-    kapturesDir,
+    rekapturesDir,
     openOnStartup,
     loopExports,
     category,
@@ -207,7 +207,7 @@ export default connect(
     enableShortcuts,
     audioInputDeviceId,
     audioDevices,
-    kapturesDir,
+    rekapturesDir,
     openOnStartup,
     loopExports,
     category,
@@ -219,7 +219,7 @@ export default connect(
     toggleSetting,
     toggleRecordAudio,
     setAudioInputDeviceId,
-    pickKapturesDir,
+    pickRekapturesDir,
     setOpenOnStartup,
     updateShortcut,
     toggleShortcuts,
@@ -227,7 +227,7 @@ export default connect(
     toggleSetting,
     toggleRecordAudio,
     setAudioInputDeviceId,
-    pickKapturesDir,
+    pickRekapturesDir,
     setOpenOnStartup,
     updateShortcut,
     toggleShortcuts,

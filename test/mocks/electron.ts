@@ -10,13 +10,13 @@ const temporaryDir = temporaryDirectory();
 (process.versions as any).chrome = '';
 
 export const app = {
-  name: 'Kap',
+  name: 'reKap',
   isPackaged: false,
   getPath: (name: string) => path.resolve(temporaryDir, name),
-  // The repository root: `native/bin/kap-helper` and `static/` are resolved from here
+  // The repository root: `native/bin/rekap-helper` and `static/` are resolved from here
   getAppPath: () => process.cwd(),
   getVersion: () => '0.0.0',
-  getName: () => 'Kap',
+  getName: () => 'reKap',
   isReady: () => true,
   whenReady: async () => undefined,
   on: vi.fn(),

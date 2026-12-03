@@ -10,9 +10,9 @@ type TrafficLightsProps = {
 };
 
 const TrafficLights: FunctionComponent<TrafficLightsProps> = props => {
-  const kapWindow = globalThis.kap.window;
+  const rekapWindow = globalThis.rekap.window;
   const {tint} = useTheme();
-  const {closable, minimizable, maximizable} = kapWindow.getInfo();
+  const {closable, minimizable, maximizable} = rekapWindow.getInfo();
 
   const enabled: Record<string, boolean> = {
     close: closable,
@@ -24,16 +24,16 @@ const TrafficLights: FunctionComponent<TrafficLightsProps> = props => {
 
   const close = async () => {
     if (!props.shouldClose || (await props.shouldClose())) {
-      kapWindow.close();
+      rekapWindow.close();
     }
   };
 
   const minimize = () => {
-    kapWindow.minimize();
+    rekapWindow.minimize();
   };
 
   const maximize = () => {
-    kapWindow.toggleFullScreen();
+    rekapWindow.toggleFullScreen();
   };
 
   return (

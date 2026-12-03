@@ -22,7 +22,7 @@ const openWindow = async (target: ConfigWindowTarget, parent: BrowserWindow, siz
       modal: true,
     },
     {
-      // The page reads this with `kap.pluginConfig.getTarget()`
+      // The page reads this with `rekap.pluginConfig.getTarget()`
       args: target,
     },
   );

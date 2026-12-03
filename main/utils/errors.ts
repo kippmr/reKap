@@ -41,11 +41,11 @@ const getPrettyStack = (error: Error) => {
 
 const getIssueBody = (title: string, errorStack: string) => `
 <!--
-Thank you for helping us test Kap. Your feedback helps us make Kap better for everyone!
+Thank you for helping us test reKap. Your feedback helps us make reKap better for everyone!
 -->
 
 **macOS version:**    ${process.getSystemVersion()}
-**Kap version:**      ${app.getVersion()}
+**reKap version:**      ${app.getVersion()}
 
 \`\`\`
 ${title}
@@ -99,7 +99,7 @@ export const showError = async (
     return;
   }
 
-  // Plugin errors go to the plugin's repository (if known), everything else to Kap's
+  // Plugin errors go to the plugin's repository (if known), everything else to reKap's
   const repositoryUrl = plugin ? plugin.repoUrl : REPO_URL;
 
   const buttons = [

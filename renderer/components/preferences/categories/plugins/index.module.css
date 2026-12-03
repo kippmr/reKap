@@ -24,7 +24,7 @@
   justify-content: center;
   padding-bottom: 2px;
   font-size: 1.2rem;
-  color: var(--kap);
+  color: var(--rekap);
   font-weight: 500;
   width: 64px;
   outline: none;
@@ -36,12 +36,12 @@
 }
 
 .plugins-nav .selected {
-  border-bottom: 2px solid var(--kap);
+  border-bottom: 2px solid var(--rekap);
   padding-bottom: 0;
 }
 
 .plugins-nav .selected:focus {
-  border-bottom: 2px solid var(--kap);
+  border-bottom: 2px solid var(--rekap);
   padding-bottom: 0;
 }
 

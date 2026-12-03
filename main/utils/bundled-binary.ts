@@ -5,9 +5,9 @@ import process from 'node:process';
 import {app} from 'electron';
 
 /**
-Path of an executable that ships with Kap.
+Path of an executable that ships with reKap.
 
-Packaged, they all live in `Kap.app/Contents/Resources/bin` (`extraResources` in the electron-builder config). In development and in the tests, they are where their build script leaves them: `<directory>/bin/<name>` in the repository.
+Packaged, they all live in `reKap.app/Contents/Resources/bin` (`extraResources` in the electron-builder config). In development and in the tests, they are where their build script leaves them: `<directory>/bin/<name>` in the repository.
 */
 export const getBundledBinaryPath = (name: string, directory: 'native' | 'vendor') =>
   app.isPackaged

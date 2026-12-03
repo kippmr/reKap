@@ -39,7 +39,7 @@ const IconMenu: FunctionComponent<IconMenuProps> = props => {
     if ('onOpen' in props) {
       props.onOpen(position);
     } else {
-      globalThis.kap.menu.popup(props.template, position);
+      globalThis.rekap.menu.popup(props.template, position);
     }
   };
 

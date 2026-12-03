@@ -11,7 +11,7 @@ const useSharePlugins = () => {
   const menuOptions = useMemo((): MenuOption[] => {
     const selectedFormat = formats.find(f => f.format === format);
 
-    // "Open With" (the plugin that lists apps) and the plugins prefixed with `_` ship with Kap
+    // "Open With" (the plugin that lists apps) and the plugins prefixed with `_` ship with reKap
     const isOnlyBuiltIn =
       selectedFormat?.plugins?.every(
         plugin => (plugin.apps && plugin.apps.length > 0) || plugin.pluginName.startsWith('_'),
@@ -66,7 +66,7 @@ const useSharePlugins = () => {
           label: 'Get Plugins…',
           checked: false,
           click() {
-            globalThis.kap.preferences.open({category: 'plugins', tab: 'discover'});
+            globalThis.rekap.preferences.open({category: 'plugins', tab: 'discover'});
           },
         } as any,
       );

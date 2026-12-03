@@ -4,16 +4,16 @@ import Store from 'electron-store';
 
 import {defaultInputDeviceId} from './constants';
 
-// Main process only. The renderer reads and writes settings through `window.kap.settings`.
+// Main process only. The renderer reads and writes settings through `window.rekap.settings`.
 
 export const shortcuts = {
-  triggerCropper: 'Toggle Kap',
+  triggerCropper: 'Toggle reKap',
 };
 
 export type ShortcutName = keyof typeof shortcuts;
 
 export type Settings = {
-  kapturesDir: string;
+  rekapturesDir: string;
   showCursor: boolean;
   highlightClicks: boolean;
   record60fps: boolean;
@@ -36,9 +36,9 @@ const defaultShortcuts: Record<ShortcutName, string> = {
 
 export const settings = new Store<Settings>({
   schema: {
-    kapturesDir: {
+    rekapturesDir: {
       type: 'string',
-      default: `${homedir()}/Movies/Kaptures`,
+      default: `${homedir()}/Movies/reKaptures`,
     },
     showCursor: {
       type: 'boolean',

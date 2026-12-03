@@ -236,7 +236,7 @@ test('`setCurrentRecording()`', () => {
 
   expect(recordingHistory.get('activeRecording')).toEqual({
     filePath: 'some/path',
-    name: 'Kapture 2020-07-21 at 11.27.26',
+    name: 'reKapture 2020-07-21 at 11.27.26',
     date: now.toISOString(),
     recordingOptions: {some: 'options'} as any,
     plugins: {some: 'plugins'} as any,

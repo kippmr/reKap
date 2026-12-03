@@ -1,17 +1,17 @@
 import type {ThemeState} from 'common/bridge';
 import {useSyncExternalStore} from 'react';
 
-// `kap.theme.get()` returns a fresh copy on every call: keep one snapshot per change
+// `rekap.theme.get()` returns a fresh copy on every call: keep one snapshot per change
 let snapshot: ThemeState | undefined;
 
 const subscribe = (listener: () => void) =>
-  globalThis.kap.theme.onChange(theme => {
+  globalThis.rekap.theme.onChange(theme => {
     snapshot = theme;
     listener();
   });
 
 const getSnapshot = () => {
-  snapshot ??= globalThis.kap.theme.get();
+  snapshot ??= globalThis.rekap.theme.get();
   return snapshot;
 };
 

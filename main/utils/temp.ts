@@ -17,4 +17,4 @@ export const temporaryFile = ({extension}: {extension?: string} = {}) =>
 /**
 Creates a unique, empty temporary directory and returns its path.
 */
-export const temporaryDirectory = () => fs.mkdtempSync(path.join(temporaryRoot(), 'kap-'));
+export const temporaryDirectory = () => fs.mkdtempSync(path.join(temporaryRoot(), 'rekap-'));

@@ -146,7 +146,7 @@ const handleHeightInput = debounce(
 
 export const RATIOS = ['16:9', '5:4', '5:3', '4:3', '3:2', '1:1'];
 
-// Returns a `MenuItemTemplate[]` for `kap.menu.popup`
+// Returns a `MenuItemTemplate[]` for `rekap.menu.popup`
 const buildAspectRatioMenu = ({
   setRatio,
   ratio,

@@ -23,7 +23,7 @@
 }
 
 .container:focus {
-  border-color: var(--kap);
+  border-color: var(--rekap);
 }
 
 .preview {

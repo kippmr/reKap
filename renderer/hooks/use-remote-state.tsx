@@ -13,7 +13,7 @@ const createRemoteStateHook =
     const actionsRef = useRef<any>({});
 
     useEffect(() => {
-      const {remoteState} = globalThis.kap;
+      const {remoteState} = globalThis.rekap;
       let isSubscribed = true;
 
       const cleanup = remoteState.onUpdate<typeof state>(name, update => {

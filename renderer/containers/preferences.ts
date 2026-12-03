@@ -44,8 +44,8 @@ export default class PreferencesContainer extends Store<PreferencesState> {
       return;
     }
 
-    const {kap} = globalThis;
-    const settings = kap.settings.getAll();
+    const {rekap} = globalThis;
+    const settings = rekap.settings.getAll();
 
     // Everything the first paint needs is available synchronously
     this.setState({
@@ -53,13 +53,13 @@ export default class PreferencesContainer extends Store<PreferencesState> {
       shortcuts: settings.shortcuts ?? {},
       pluginsInstalled: [],
       isMounted: true,
-      shortcutMap: kap.shortcuts.getDefinitions(),
+      shortcutMap: rekap.shortcuts.getDefinitions(),
     });
 
     this.fetchFromNpm();
 
     (async () => {
-      this.setState({openOnStartup: await kap.app.getOpenAtLogin()});
+      this.setState({openOnStartup: await rekap.app.getOpenAtLogin()});
     })();
 
     this.refreshInstalled();
@@ -72,16 +72,16 @@ export default class PreferencesContainer extends Store<PreferencesState> {
   };
 
   refreshInstalled = async () => {
-    const pluginsInstalled = await globalThis.kap.plugins.getInstalled();
+    const pluginsInstalled = await globalThis.rekap.plugins.getInstalled();
     this.setState({pluginsInstalled: pluginsInstalled.toSorted(byName)});
   };
 
   getAudioDevices = async () => {
-    const {kap} = globalThis;
-    const audioInputDeviceId = kap.settings.get('audioInputDeviceId');
+    const {rekap} = globalThis;
+    const audioInputDeviceId = rekap.settings.get('audioInputDeviceId');
     const [audioDevices, defaultDevice] = await Promise.all([
-      kap.devices.getAudioDevices(),
-      kap.devices.getDefaultInputDevice(),
+      rekap.devices.getAudioDevices(),
+      rekap.devices.getDefaultInputDevice(),
     ]);
     const currentDefaultName = defaultDevice?.name;
 
@@ -95,7 +95,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
 
     if (audioInputDeviceId !== defaultInputDeviceId && audioDevices.every(device => device.id !== audioInputDeviceId)) {
       updates.audioInputDeviceId = defaultInputDeviceId;
-      kap.settings.set('audioInputDeviceId', defaultInputDeviceId);
+      rekap.settings.set('audioInputDeviceId', defaultInputDeviceId);
     }
 
     this.setState(updates);
@@ -123,7 +123,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
         this.scrollIntoView('discover', target.name);
         this.setState({category: 'plugins', tab: 'discover'});
 
-        const {response} = await globalThis.kap.dialog.showMessageBox({
+        const {response} = await globalThis.rekap.dialog.showMessageBox({
           type: 'question',
           buttons: ['Install', 'Cancel'],
           defaultId: 0,
@@ -162,7 +162,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
 
   fetchFromNpm = async () => {
     try {
-      const [plugins] = await Promise.all([globalThis.kap.plugins.getFromNpm(), this.refreshInstalled()]);
+      const [plugins] = await Promise.all([globalThis.rekap.plugins.getFromNpm(), this.refreshInstalled()]);
 
       this.setState({
         npmError: false,
@@ -192,7 +192,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
 
   install = async (name: string) => {
     this.setState({pluginBeingInstalled: name});
-    const result = await globalThis.kap.plugins.install(name);
+    const result = await globalThis.rekap.plugins.install(name);
     const {pluginsInstalled = [], pluginsFromNpm = []} = this.state;
 
     if (result) {
@@ -210,7 +210,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
 
   uninstall = async (name: string) => {
     const onTransitionEnd = async () => {
-      const plugin = await globalThis.kap.plugins.uninstall(name);
+      const plugin = await globalThis.rekap.plugins.uninstall(name);
       const {pluginsInstalled = [], pluginsFromNpm = []} = this.state;
 
       this.setState({
@@ -230,7 +230,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
     this.setOverlay(true);
 
     try {
-      await globalThis.kap.plugins.openConfig(name);
+      await globalThis.rekap.plugins.openConfig(name);
       // Plugin snapshots do not update themselves: fetch the new `isValid`
       await this.refreshInstalled();
     } finally {
@@ -239,7 +239,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
   };
 
   openPluginsFolder = () => {
-    globalThis.kap.plugins.openFolder();
+    globalThis.rekap.plugins.openFolder();
   };
 
   selectCategory = (category: string) => {
@@ -254,13 +254,13 @@ export default class PreferencesContainer extends Store<PreferencesState> {
     const newValue = (value === undefined ? !this.state[setting] : value) as Settings[Key];
 
     this.setState({[setting]: newValue});
-    globalThis.kap.settings.set(setting, newValue);
+    globalThis.rekap.settings.set(setting, newValue);
   };
 
   toggleRecordAudio = async () => {
     const isNewValue = !this.state.recordAudio;
 
-    if (isNewValue && !(await globalThis.kap.permissions.ensureMicrophone())) {
+    if (isNewValue && !(await globalThis.rekap.permissions.ensureMicrophone())) {
       return;
     }
 
@@ -268,23 +268,23 @@ export default class PreferencesContainer extends Store<PreferencesState> {
       try {
         await this.getAudioDevices();
       } catch (error) {
-        globalThis.kap.errors.show(error);
+        globalThis.rekap.errors.show(error);
       }
     }
 
     this.setState({recordAudio: isNewValue});
-    globalThis.kap.settings.set('recordAudio', isNewValue);
+    globalThis.rekap.settings.set('recordAudio', isNewValue);
   };
 
   toggleShortcuts = async () => {
     const isNewValue = !this.state.enableShortcuts;
     this.toggleSetting('enableShortcuts', isNewValue);
-    await globalThis.kap.shortcuts.toggle(isNewValue);
+    await globalThis.rekap.shortcuts.toggle(isNewValue);
   };
 
   updateShortcut = async (setting: ShortcutName, shortcut?: string) => {
     try {
-      await globalThis.kap.shortcuts.update(setting, shortcut);
+      await globalThis.rekap.shortcuts.update(setting, shortcut);
       this.setState({
         shortcuts: {
           ...this.state.shortcuts!,
@@ -299,21 +299,21 @@ export default class PreferencesContainer extends Store<PreferencesState> {
   setOpenOnStartup = (value?: unknown) => {
     const isOpenOnStartup = typeof value === 'boolean' ? value : !this.state.openOnStartup;
     this.setState({openOnStartup: isOpenOnStartup});
-    globalThis.kap.app.setOpenAtLogin(isOpenOnStartup);
+    globalThis.rekap.app.setOpenAtLogin(isOpenOnStartup);
   };
 
-  pickKapturesDir = async () => {
-    const {canceled, filePaths} = await globalThis.kap.dialog.showOpenDialog({
+  pickRekapturesDir = async () => {
+    const {canceled, filePaths} = await globalThis.rekap.dialog.showOpenDialog({
       properties: ['openDirectory', 'createDirectory'],
     });
 
     if (!canceled && filePaths[0]) {
-      this.toggleSetting('kapturesDir', filePaths[0]);
+      this.toggleSetting('rekapturesDir', filePaths[0]);
     }
   };
 
   setAudioInputDeviceId = (id: string) => {
     this.setState({audioInputDeviceId: id});
-    globalThis.kap.settings.set('audioInputDeviceId', id);
+    globalThis.rekap.settings.set('audioInputDeviceId', id);
   };
 }

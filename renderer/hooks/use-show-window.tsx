@@ -4,7 +4,7 @@ import {useEffect} from 'react';
 export const useShowWindow = (show: boolean) => {
   useEffect(() => {
     if (show) {
-      globalThis.kap.window.ready();
+      globalThis.rekap.window.ready();
     }
   }, [show]);
 };

@@ -38,7 +38,7 @@ class Left extends React.Component<LeftProps> {
     const {ratio = [], setRatio} = this.props;
     const {top, left} = this.select.current!.getBoundingClientRect();
 
-    globalThis.kap.menu.popup(buildAspectRatioMenu({setRatio, ratio}), {
+    globalThis.rekap.menu.popup(buildAspectRatioMenu({setRatio, ratio}), {
       x: Math.round(left),
       y: Math.round(top) + 6,
     });

@@ -6,7 +6,7 @@ import ErrorBoundary from './error-boundary';
 
 import '../styles/global.css';
 
-// The accent colour comes from `kap.theme` (see styles/global.css). Set before the first render.
+// The accent colour comes from `rekap.theme` (see styles/global.css). Set before the first render.
 const applyAccentColor = ({accentColor}: {accentColor: string}) => {
   document.documentElement.style.setProperty('--accent', `#${accentColor}`);
 };
@@ -16,7 +16,7 @@ Renders the page of a window. Each window has its own entry (renderer/windows/<n
 this with its page, so a window only loads the code of its own page.
 */
 export const mount = (Page: ComponentType) => {
-  const {theme} = globalThis.kap;
+  const {theme} = globalThis.rekap;
 
   applyAccentColor(theme.get());
   theme.onChange(applyAccentColor);

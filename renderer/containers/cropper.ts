@@ -51,7 +51,7 @@ export default class CropperContainer extends Store<CropperState> {
   private actionBarContainer!: ActionBarContainer;
 
   constructor() {
-    const hasBridge = typeof window !== 'undefined' && Boolean(globalThis.kap);
+    const hasBridge = typeof window !== 'undefined' && Boolean(globalThis.rekap);
 
     super({
       isRecording: false,
@@ -66,7 +66,7 @@ export default class CropperContainer extends Store<CropperState> {
       isActive: false,
       isReady: false,
       ratio: [1, 1],
-      recordAudio: hasBridge ? globalThis.kap.settings.get('recordAudio') : false,
+      recordAudio: hasBridge ? globalThis.rekap.settings.get('recordAudio') : false,
       audioInputDeviceId: undefined,
     });
 
@@ -75,16 +75,16 @@ export default class CropperContainer extends Store<CropperState> {
     }
 
     const updateInputDevice = async () => {
-      this.setState({audioInputDeviceId: await globalThis.kap.devices.getSelectedInputDeviceId()});
+      this.setState({audioInputDeviceId: await globalThis.rekap.devices.getSelectedInputDeviceId()});
     };
 
     updateInputDevice();
 
-    globalThis.kap.settings.onChange('recordAudio', recordAudio => {
+    globalThis.rekap.settings.onChange('recordAudio', recordAudio => {
       this.setState({recordAudio});
     });
 
-    globalThis.kap.settings.onChange('audioInputDeviceId', updateInputDevice);
+    globalThis.rekap.settings.onChange('audioInputDeviceId', updateInputDevice);
   }
 
   setDisplay = (display: CropperDisplay) => {
@@ -140,7 +140,7 @@ export default class CropperContainer extends Store<CropperState> {
   updateSettings = (updates: Updates) => {
     const {x, y, width, height, ratio, displayId} = this.state;
 
-    globalThis.kap.settings.set('cropper', {
+    globalThis.rekap.settings.set('cropper', {
       x,
       y,
       width,
@@ -319,7 +319,7 @@ export default class CropperContainer extends Store<CropperState> {
 
   stopPicking = () => {
     if (this.state.isPicking) {
-      globalThis.kap.window.close();
+      globalThis.rekap.window.close();
     } else {
       this.cursorContainer.removeCursorObserver(this.pick);
     }

@@ -26,7 +26,7 @@ export const ConversionIdContextProvider = (props: PropsWithChildren) => {
         setConversionId(id || savedConversionId);
       },
       async startConversion(options: CreateExportOptions) {
-        const id = await globalThis.kap.exports.create(options);
+        const id = await globalThis.rekap.exports.create(options);
         setConversionId(id);
       },
     }),

@@ -58,7 +58,7 @@ import {isDevelopment} from './utils/routes';
 import {buildWindowsMenu} from './utils/windows';
 import {windowManager} from './windows/manager';
 
-// Main-process implementation of the renderer bridge (`window.kap`, see common/bridge.ts).
+// Main-process implementation of the renderer bridge (`window.rekap`, see common/bridge.ts).
 // Every request from a page arrives here, is checked to come from one of our own windows, and
 // is answered with plain serializable data.
 
@@ -455,8 +455,8 @@ const handlers: Handlers = {
 
     await shell.openExternal(url);
   },
-  async 'shell.openKapturesDir'() {
-    await shell.openPath(settings.get('kapturesDir'));
+  async 'shell.openRekapturesDir'() {
+    await shell.openPath(settings.get('rekapturesDir'));
   },
   'clipboard.writeText'(_, text) {
     clipboard.writeText(text);

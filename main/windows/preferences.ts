@@ -39,7 +39,7 @@ const openPrefsWindow = async (options?: PreferencesWindowOptions) => {
       vibrancy: 'window',
     },
     {
-      // The page reads this with `kap.preferences.getInitialOptions()`
+      // The page reads this with `rekap.preferences.getInitialOptions()`
       args: options,
     },
   );
@@ -58,7 +58,7 @@ const openPrefsWindow = async (options?: PreferencesWindowOptions) => {
     readyPromise = undefined;
   });
 
-  // The page calls `kap.window.ready()` once it has mounted and its transitions have ended
+  // The page calls `rekap.window.ready()` once it has mounted and its transitions have ended
   readyPromise = whenWindowReady(window);
   await readyPromise;
 

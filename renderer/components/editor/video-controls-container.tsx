@@ -79,7 +79,7 @@ const useVideoControls = () => {
       ? undefined
       : () => {
           setHasStarted(true);
-          if (globalThis.kap.window.isFocused()) {
+          if (globalThis.rekap.window.isFocused()) {
             play();
           }
         },
@@ -94,14 +94,14 @@ const useVideoControls = () => {
   };
 
   useEffect(() => {
-    const offBlur = globalThis.kap.window.onBlur(() => {
+    const offBlur = globalThis.rekap.window.onBlur(() => {
       wasPaused.current = videoRef.current?.paused ?? true;
       if (!wasPaused.current) {
         pause();
       }
     });
 
-    const offFocus = globalThis.kap.window.onFocus(() => {
+    const offFocus = globalThis.rekap.window.onFocus(() => {
       if (!wasPaused.current) {
         play();
       }

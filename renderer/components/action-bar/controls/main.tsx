@@ -15,9 +15,9 @@ type LeftProps = {
 };
 
 const Left = ({toggleAdvanced, selectedApp, advanced}: LeftProps) => {
-  // The list of applications is built by main when the menu opens. Picking one arrives as `kap.cropper.onSelectApp`.
+  // The list of applications is built by main when the menu opens. Picking one arrives as `rekap.cropper.onSelectApp`.
   const openAppsMenu = (position: MenuPosition) => {
-    globalThis.kap.menu.popupApps(selectedApp, position);
+    globalThis.rekap.menu.popupApps(selectedApp, position);
   };
 
   return (
@@ -44,7 +44,7 @@ type RightProps = {
 };
 
 const onCogMenuClick = () => {
-  globalThis.kap.menu.popupCog();
+  globalThis.rekap.menu.popupCog();
 };
 
 const Right = ({enterFullscreen, exitFullscreen, isFullscreen, advanced}: RightProps) => (

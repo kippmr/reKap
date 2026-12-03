@@ -10,7 +10,7 @@ export type ConfigState = {
   serviceTitle?: string;
 };
 
-// The plugin, its config store and the validation live in main: this is a view of `kap.pluginConfig`
+// The plugin, its config store and the validation live in main: this is a view of `rekap.pluginConfig`
 export default class ConfigContainer extends Store<ConfigState> {
   private target?: ConfigWindowTarget;
   // Config changes are applied in order, the state of the last one wins
@@ -22,22 +22,22 @@ export default class ConfigContainer extends Store<ConfigState> {
 
   load = async (target: ConfigWindowTarget) => {
     this.target = target;
-    this.apply(await globalThis.kap.pluginConfig.get(target));
+    this.apply(await globalThis.rekap.pluginConfig.get(target));
   };
 
   closeWindow = () => {
-    globalThis.kap.window.close();
+    globalThis.rekap.window.close();
   };
 
   openConfig = () => {
     if (this.target) {
-      globalThis.kap.pluginConfig.openInEditor(this.target.pluginName);
+      globalThis.rekap.pluginConfig.openInEditor(this.target.pluginName);
     }
   };
 
   viewOnGithub = () => {
     if (this.target) {
-      globalThis.kap.plugins.viewOnGithub(this.target.pluginName);
+      globalThis.rekap.plugins.viewOnGithub(this.target.pluginName);
     }
   };
 
@@ -65,10 +65,10 @@ export default class ConfigContainer extends Store<ConfigState> {
       await previous;
 
       try {
-        const state = await globalThis.kap.pluginConfig.set(target, key, value);
+        const state = await globalThis.rekap.pluginConfig.set(target, key, value);
         this.setState({validators: state.validators});
       } catch (error) {
-        globalThis.kap.errors.show(error);
+        globalThis.rekap.errors.show(error);
       }
     })();
   };

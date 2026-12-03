@@ -9,28 +9,28 @@ import {
 import {sendEvent, whenWindowReady} from '../utils/ipc';
 import {createWindow} from './create-window';
 
-type KapWindowOptions<State> = {
+type RekapWindowOptions<State> = {
   route: WindowKind;
-  // Show the window when the page calls `kap.window.ready()` instead of when it has loaded
+  // Show the window when the page calls `rekap.window.ready()` instead of when it has loaded
   waitForMount?: boolean;
   initialState?: State;
   menu?: MenuModifier;
 } & BrowserWindowConstructorOptions;
 
-// Windows that are not a KapWindow (preferences, config, dialogs) get the default menu
+// Windows that are not a RekapWindow (preferences, config, dialogs) get the default menu
 app.on('browser-window-focus', (_, window) => {
-  if (!KapWindow.fromId(window.id)) {
+  if (!RekapWindow.fromId(window.id)) {
     Menu.setApplicationMenu(Menu.buildFromTemplate(defaultAppMenu()));
   }
 });
 
-export default class KapWindow<State = any> {
+export default class RekapWindow<State = any> {
   static defaultOptions = {
     waitForMount: true,
     menu: (defaultMenu => defaultMenu) as MenuModifier,
   };
 
-  private static readonly windows = new Map<number, KapWindow>();
+  private static readonly windows = new Map<number, RekapWindow>();
 
   browserWindow: BrowserWindow;
   state?: State;
@@ -38,25 +38,25 @@ export default class KapWindow<State = any> {
   readonly id: number;
 
   private readonly readyPromise: Promise<void>;
-  private readonly options: KapWindowOptions<State> & typeof KapWindow.defaultOptions;
+  private readonly options: RekapWindowOptions<State> & typeof RekapWindow.defaultOptions;
 
-  constructor(props: KapWindowOptions<State>) {
+  constructor(props: RekapWindowOptions<State>) {
     const {route, waitForMount: _waitForMount, initialState, menu: _menu, ...rest} = props;
 
     this.options = {
-      ...KapWindow.defaultOptions,
+      ...RekapWindow.defaultOptions,
       ...props,
     };
 
     this.state = initialState;
 
     this.browserWindow = createWindow(route, rest, {
-      // The page reads this with `kap.window.getState()`
+      // The page reads this with `rekap.window.getState()`
       getState: () => this.state,
     });
 
     this.id = this.browserWindow.id;
-    KapWindow.windows.set(this.id, this);
+    RekapWindow.windows.set(this.id, this);
 
     this.generateMenu();
     this.readyPromise = this.setupWindow();
@@ -75,7 +75,7 @@ export default class KapWindow<State = any> {
   }
 
   cleanup = () => {
-    KapWindow.windows.delete(this.id);
+    RekapWindow.windows.delete(this.id);
   };
 
   setState = (partialState: Partial<State>) => {

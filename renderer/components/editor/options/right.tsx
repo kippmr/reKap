@@ -66,7 +66,7 @@ const EditPluginsControl = () => {
   }
 
   const openEditPluginConfig = () => {
-    globalThis.kap.editor.openEditConfig({
+    globalThis.rekap.editor.openEditConfig({
       pluginName: editPlugin.pluginName,
       serviceTitle: editPlugin.title,
     });

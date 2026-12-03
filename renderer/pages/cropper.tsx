@@ -25,7 +25,7 @@ let hasDisplay = false;
 
 // The display is known before the first render (was the `display` message)
 const setDisplay = () => {
-  const display = globalThis.kap.cropper.getDisplay();
+  const display = globalThis.rekap.cropper.getDisplay();
 
   if (display && !hasDisplay) {
     hasDisplay = true;
@@ -39,7 +39,7 @@ const setDisplay = () => {
 const handleKeyEvent = (event: KeyboardEvent) => {
   switch (event.key) {
     case 'Escape': {
-      globalThis.kap.window.close();
+      globalThis.rekap.window.close();
       break;
     }
 
@@ -73,7 +73,7 @@ const CropperPage = () => {
   const [isReady] = useState(setDisplay);
 
   useEffect(() => {
-    const {cropper} = globalThis.kap;
+    const {cropper} = globalThis.rekap;
 
     const unsubscribers = [
       cropper.onSelectApp(app => {

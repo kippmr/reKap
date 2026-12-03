@@ -59,7 +59,7 @@ export default class ActionBarContainer extends Store<ActionBarState> {
 
   setDisplay = (display: CropperDisplay) => {
     const {width, height, cropper} = display;
-    const {x, y, ratioLocked} = (cropper ? globalThis.kap.settings.get('actionBar') : {}) as {
+    const {x, y, ratioLocked} = (cropper ? globalThis.rekap.settings.get('actionBar') : {}) as {
       x?: number;
       y?: number;
       ratioLocked?: boolean;
@@ -98,7 +98,7 @@ export default class ActionBarContainer extends Store<ActionBarState> {
   updateSettings = (updates: Partial<ActionBarState>) => {
     const {x, y, ratioLocked} = this.state;
 
-    globalThis.kap.settings.set('actionBar', {
+    globalThis.rekap.settings.set('actionBar', {
       x,
       y,
       ratioLocked,

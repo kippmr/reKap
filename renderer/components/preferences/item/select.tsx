@@ -36,7 +36,7 @@ export default class Select<Value = unknown> extends React.Component<SelectProps
     if (options.length > 0) {
       const boundingRect = this.select.current!.getBoundingClientRect();
 
-      globalThis.kap.menu.popup(
+      globalThis.rekap.menu.popup(
         options.map(option => ({
           label: option.label,
           type: 'radio',

@@ -7,7 +7,7 @@ import type {
   BridgeBootstrap,
   ConfigWindowTarget,
   CropperDisplay,
-  KapApi,
+  RekapApi,
   MainEvents,
   MainMethods,
   MenuItemTemplate,
@@ -18,11 +18,11 @@ import type {
 } from './common/bridge';
 
 // Keep in sync with utils/ipc.ts (which cannot be imported here: it pulls in main-process code)
-const INVOKE_CHANNEL = 'kap:invoke';
-const EVENT_CHANNEL = 'kap:event';
-const REQUEST_CHANNEL = 'kap:request';
-const RESPONSE_CHANNEL = 'kap:response';
-const BOOTSTRAP_CHANNEL = 'kap:bootstrap';
+const INVOKE_CHANNEL = 'rekap:invoke';
+const EVENT_CHANNEL = 'rekap:event';
+const REQUEST_CHANNEL = 'rekap:request';
+const RESPONSE_CHANNEL = 'rekap:response';
+const BOOTSTRAP_CHANNEL = 'rekap:bootstrap';
 
 const bootstrap = ipcRenderer.sendSync(BOOTSTRAP_CHANNEL) as BridgeBootstrap | undefined;
 
@@ -181,9 +181,9 @@ const serializeError = (error: unknown) => {
   return {message: String(error)};
 };
 
-const api: KapApi = {
+const api: RekapApi = {
   app: {
-    getInfo: () => bootstrap?.app ?? {name: 'Kap', version: '', isDevelopment: false},
+    getInfo: () => bootstrap?.app ?? {name: 'reKap', version: '', isDevelopment: false},
     getOpenAtLogin: async () => invoke('app.getOpenAtLogin'),
     setOpenAtLogin: async openAtLogin => invoke('app.setOpenAtLogin', openAtLogin),
   },
@@ -320,7 +320,7 @@ const api: KapApi = {
 
   shell: {
     openExternal: async url => invoke('shell.openExternal', url),
-    openKapturesDir: async () => invoke('shell.openKapturesDir'),
+    openRekapturesDir: async () => invoke('shell.openRekapturesDir'),
   },
 
   clipboard: {
@@ -350,7 +350,7 @@ const api: KapApi = {
   media: {
     // Same encoding as `getMediaUrl` in utils/protocol.ts
     url: filePath =>
-      `kap-media://local${filePath
+      `rekap-media://local${filePath
         .split('/')
         .map(segment => encodeURIComponent(segment))
         .join('/')}`,
@@ -373,4 +373,4 @@ const api: KapApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('kap', api);
+contextBridge.exposeInMainWorld('rekap', api);

@@ -23,14 +23,14 @@ const TitleBar = ({
   showInFolder: () => void;
 }) => {
   const shouldClose = async () => {
-    if (conversion?.status === ExportStatus.inProgress && !globalThis.kap.flags.get('backgroundEditorConversion')) {
-      await globalThis.kap.dialog.showMessageBox({
+    if (conversion?.status === ExportStatus.inProgress && !globalThis.rekap.flags.get('backgroundEditorConversion')) {
+      await globalThis.rekap.dialog.showMessageBox({
         type: 'info',
         message: 'Your export will continue in the background. You can access it through the Export History window.',
         buttons: ['Ok'],
         defaultId: 0,
       });
-      globalThis.kap.flags.set('backgroundEditorConversion', true);
+      globalThis.rekap.flags.set('backgroundEditorConversion', true);
     }
 
     return true;

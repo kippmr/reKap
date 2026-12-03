@@ -1,4 +1,4 @@
-import iconUrl from '../../assets/kap-icon.png';
+import iconUrl from '../../assets/rekap-icon.png';
 
 import styles from './icon.module.css';
 

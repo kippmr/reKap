@@ -11,12 +11,12 @@ const containers = [configContainer];
 
 const ConfigPage = () => {
   // What this window was opened for (was the `plugin` / `edit-service` messages)
-  const [target] = useState(() => globalThis.kap.pluginConfig.getTarget());
-  const title = target?.serviceTitle ?? target?.pluginName.replace(/^kap-/, '') ?? '';
+  const [target] = useState(() => globalThis.rekap.pluginConfig.getTarget());
+  const title = target?.serviceTitle ?? target?.pluginName.replace(/^rekap-/, '') ?? '';
 
   useEffect(() => {
     if (target) {
-      configContainer.load(target).then(async () => globalThis.kap.window.ready());
+      configContainer.load(target).then(async () => globalThis.rekap.window.ready());
     }
   }, [target]);
 

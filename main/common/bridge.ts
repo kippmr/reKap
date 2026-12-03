@@ -4,7 +4,7 @@
 // preload script and the main process, so it must never import a module with runtime side effects
 // (`electron`, `electron-store`, Node built-ins, ...). `import type` only.
 //
-// The renderer uses the API as `window.kap` (see `KapApi`). docs/renderer-bridge.md maps every
+// The renderer uses the API as `window.rekap` (see `RekapApi`). docs/renderer-bridge.md maps every
 // old `remote` / `electron-better-ipc` / `electron-util` usage to its replacement.
 
 import type {Flags} from './flags';
@@ -203,7 +203,7 @@ export type RemoteStateUpdate<State = any> = {
 
 // --- Wire protocol (used by main/preload.ts and main/bridge.ts, not by renderer code) ---
 
-// Renderer -> main requests, sent with `ipcRenderer.invoke('kap:invoke', method, ...args)`
+// Renderer -> main requests, sent with `ipcRenderer.invoke('rekap:invoke', method, ...args)`
 export type MainMethods = {
   'settings.set': (key: keyof Settings, value: unknown) => void;
   'flags.set': (key: keyof Flags, value: boolean) => void;
@@ -261,7 +261,7 @@ export type MainMethods = {
   'app.setOpenAtLogin': (openAtLogin: boolean) => void;
 
   'shell.openExternal': (url: string) => void;
-  'shell.openKapturesDir': () => void;
+  'shell.openRekapturesDir': () => void;
   'clipboard.writeText': (text: string) => void;
 
   'preferences.open': (options?: PreferencesOptions) => void;
@@ -281,7 +281,7 @@ export type MainMethods = {
   'errors.show': (error: SerializedError, options?: {title?: string}) => void;
 };
 
-// Main -> renderer events, sent with `webContents.send('kap:event', name, ...args)`
+// Main -> renderer events, sent with `webContents.send('rekap:event', name, ...args)`
 export type MainEvents = {
   'settings.changed': [key: keyof Settings, value: unknown];
   'flags.changed': [key: keyof Flags, value: boolean];
@@ -296,7 +296,7 @@ export type MainEvents = {
   'remoteState.updated': [name: string, update: RemoteStateUpdate];
 };
 
-// Main -> renderer requests that expect an answer (`kap:request` / `kap:response`).
+// Main -> renderer requests that expect an answer (`rekap:request` / `rekap:response`).
 // The preload queues a request until the page has registered its handler.
 export type RendererMethods = {
   'dialogWindow.data': (data: DialogWindowData) => {width: number; height: number};
@@ -314,14 +314,14 @@ export type BridgeBootstrap = {
     isFocused: boolean;
     // Per-kind arguments: `CropperDisplay`, `ConfigWindowTarget`, `PreferencesOptions`
     args?: unknown;
-    // `KapWindow` state (editor: `EditorWindowState`)
+    // `RekapWindow` state (editor: `EditorWindowState`)
     state?: unknown;
   };
 };
 
-// --- The renderer API: `window.kap` ---
+// --- The renderer API: `window.rekap` ---
 
-export type KapApi = {
+export type RekapApi = {
   app: {
     // Synchronous
     getInfo: () => AppInfo;
@@ -358,7 +358,7 @@ export type KapApi = {
     isFocused: () => boolean;
     onFocus: (callback: () => void) => Unsubscribe;
     onBlur: (callback: () => void) => Unsubscribe;
-    // The page has rendered and the window can be shown (was `kap-window-mount` and `preferences-ready`)
+    // The page has rendered and the window can be shown (was `rekap-window-mount` and `preferences-ready`)
     ready: () => Promise<void>;
     close: () => Promise<void>;
     minimize: () => Promise<void>;
@@ -369,7 +369,7 @@ export type KapApi = {
     setResizable: (resizable: boolean) => Promise<void>;
     setFullScreenable: (fullScreenable: boolean) => Promise<void>;
     setIgnoreMouseEvents: (ignore: boolean) => Promise<void>;
-    // `KapWindow` state (was the `kap-window-state` channel). `getState` is synchronous.
+    // `RekapWindow` state (was the `rekap-window-state` channel). `getState` is synchronous.
     getState: () => unknown;
     onStateChange: (callback: (state: unknown) => void) => Unsubscribe;
   };
@@ -390,7 +390,7 @@ export type KapApi = {
     showOpenDialog: (options: OpenDialogOptions) => Promise<OpenDialogResult>;
   };
 
-  // Kap's own dialog window (pages/dialog)
+  // reKap's own dialog window (pages/dialog)
   dialogWindow: {
     // The handler receives the dialog content and answers with the measured size.
     // Requests that arrive before the handler is registered are queued.
@@ -463,7 +463,7 @@ export type KapApi = {
   shell: {
     // Http(s) and mailto URLs only
     openExternal: (url: string) => Promise<void>;
-    openKapturesDir: () => Promise<void>;
+    openRekapturesDir: () => Promise<void>;
   };
 
   clipboard: {
@@ -509,13 +509,13 @@ export type KapApi = {
   };
 
   errors: {
-    // Shows Kap's error dialog and writes the error to the log (was `remote.require('./utils/errors').showError`)
+    // Shows reKap's error dialog and writes the error to the log (was `remote.require('./utils/errors').showError`)
     show: (error: unknown, options?: {title?: string}) => Promise<void>;
   };
 };
 
 declare global {
   interface Window {
-    kap: KapApi;
+    rekap: RekapApi;
   }
 }

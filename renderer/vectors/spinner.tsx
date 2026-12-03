@@ -2,7 +2,7 @@ import type {CSSProperties} from 'react';
 
 import styles from './spinner.module.css';
 
-const SpinnerIcon = ({stroke = 'var(--kap)'}: {stroke?: string}) => (
+const SpinnerIcon = ({stroke = 'var(--rekap)'}: {stroke?: string}) => (
   <svg viewBox="0 0 16 16">
     <circle
       className={styles.circle}

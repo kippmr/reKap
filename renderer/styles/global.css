@@ -2,7 +2,7 @@
 Global variables and the few classes shared by every window. Dark mode is pure CSS (`color-scheme`
 + `prefers-color-scheme`), fonts are the system font. The accent colour is the one thing CSS cannot
 be trusted with here (`AccentColor` is not exposed to ordinary pages by Chromium): utils/mount.tsx
-sets `--accent` on the root element from `kap.theme`.
+sets `--accent` on the root element from `rekap.theme`.
 */
 html {
   font-size: 62.5%;
@@ -23,11 +23,11 @@ body,
 :root {
   color-scheme: light dark;
 
-  --kap-blue: #007aff;
-  --kap-blue-dark: #006be0;
-  --kap-blue-light: #3287ff;
+  --rekap-blue: #007aff;
+  --rekap-blue-dark: #006be0;
+  --rekap-blue-light: #3287ff;
 
-  --kap: var(--kap-blue);
+  --rekap: var(--rekap-blue);
 
   --red: #ff3b30;
   --black: #000000;
@@ -44,7 +44,7 @@ body,
 
   --title-color: var(--black);
   --subtitle-color: var(--dust);
-  --link-color: var(--kap);
+  --link-color: var(--rekap);
 
   --row-divider-color: #f1f1f1;
   --input-background-color: var(--white);
@@ -67,7 +67,7 @@ body,
 /* Dark mode follows the system through CSS. `html:root` so these win over the light values of the pages. */
 @media (prefers-color-scheme: dark) {
   html:root {
-    --kap: #fff;
+    --rekap: #fff;
     --window-background-color: rgba(0, 0, 0, 0.3);
 
     --window-header-background: linear-gradient(-180deg, rgba(68, 68, 68, 0.8) 0%, rgba(51, 51, 51, 0.8) 100%);

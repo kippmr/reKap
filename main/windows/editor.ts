@@ -5,8 +5,8 @@ import {dialog, type BrowserWindow} from 'electron';
 import type {EditorWindowState} from '../common/types';
 import {MenuItemId} from '../menus/utils';
 import type {Video} from '../video';
-import KapWindow from './kap-window';
 import {windowManager} from './manager';
+import RekapWindow from './rekap-window';
 
 const OPTIONS_BAR_HEIGHT = 48;
 const VIDEO_ASPECT = 9 / 16;
@@ -40,7 +40,7 @@ const open = async (video: Video) => {
     return;
   }
 
-  const editorKapWindow = new KapWindow<EditorWindowState>({
+  const editorRekapWindow = new RekapWindow<EditorWindowState>({
     title: video.title,
     // TODO: Return those to the original values when we are able to resize below min size
     // Upstream issue: https://github.com/electron/electron/issues/27025
@@ -92,7 +92,7 @@ const open = async (video: Video) => {
     },
   });
 
-  const editorWindow = editorKapWindow.browserWindow;
+  const editorWindow = editorRekapWindow.browserWindow;
 
   editors.set(video.filePath, editorWindow);
   videos.set(editorWindow, video);

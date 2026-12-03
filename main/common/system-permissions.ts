@@ -2,7 +2,7 @@ import {systemPreferences, shell, dialog, app} from 'electron';
 
 import {runJson} from '../utils/helper';
 
-// Main process only. The renderer goes through `window.kap.permissions`.
+// Main process only. The renderer goes through `window.rekap.permissions`.
 
 export type PrivacyPane =
   | 'Privacy_Microphone'
@@ -51,9 +51,9 @@ const promptSystemSettings =
 const getMicrophoneAccess = () => systemPreferences.getMediaAccessStatus('microphone');
 
 const microphoneFallback = promptSystemSettings({
-  message: 'Kap cannot access the microphone.',
+  message: 'reKap cannot access the microphone.',
   detail:
-    'Kap requires microphone access to be able to record audio. You can grant this in System Settings. Afterwards, launch Kap for the changes to take effect.',
+    'reKap requires microphone access to be able to record audio. You can grant this in System Settings. Afterwards, launch reKap for the changes to take effect.',
   pane: 'Privacy_Microphone',
 });
 
@@ -80,9 +80,9 @@ export const hasMicrophoneAccess = () => getMicrophoneAccess() === 'granted';
 // Screen capture
 
 const screenCaptureFallback = promptSystemSettings({
-  message: 'Kap cannot record the screen.',
+  message: 'reKap cannot record the screen.',
   detail:
-    'Kap requires screen recording access to be able to record the screen. You can grant this in System Settings. Afterwards, launch Kap for the changes to take effect.',
+    'reKap requires screen recording access to be able to record the screen. You can grant this in System Settings. Afterwards, launch reKap for the changes to take effect.',
   pane: 'Privacy_ScreenCapture',
 });
 
@@ -91,8 +91,8 @@ export const hasScreenCaptureAccess = () => systemPreferences.getMediaAccessStat
 let hasRequestedScreenCapture = false;
 
 /**
-Returns whether Kap can record the screen. The first time it cannot, the system prompt is shown
-(through `kap-helper permissions --request screen`, which is attributed to Kap); after that a
+Returns whether reKap can record the screen. The first time it cannot, the system prompt is shown
+(through `rekap-helper permissions --request screen`, which is attributed to reKap); after that a
 dialog pointing to System Settings.
 */
 export const ensureScreenCapturePermissions = async (

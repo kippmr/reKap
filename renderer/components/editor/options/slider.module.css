@@ -95,5 +95,5 @@
 }
 
 .slider:focus::-webkit-slider-thumb {
-  border: 1px solid var(--kap);
+  border: 1px solid var(--rekap);
 }

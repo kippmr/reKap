@@ -20,8 +20,8 @@ const VideoPreview = ({
   const {conversionId} = useConversionIdContext();
   const {filePath, previewFilePath} = useEditorWindowState();
   // Shown once, until it is dismissed
-  const [tooltipShowing, setTooltipShowing] = useState(() => !globalThis.kap.flags.get('editorDragTooltip'));
-  const source = globalThis.kap.media.url(previewFilePath ?? filePath);
+  const [tooltipShowing, setTooltipShowing] = useState(() => !globalThis.rekap.flags.get('editorDragTooltip'));
+  const source = globalThis.rekap.media.url(previewFilePath ?? filePath);
 
   const percentage = conversion?.progress ?? 0;
   const isDone = Boolean(conversion) && conversion?.status !== ExportStatus.inProgress;
@@ -30,20 +30,20 @@ const VideoPreview = ({
     event.preventDefault();
 
     if (conversionId) {
-      globalThis.kap.exports.startDrag(conversionId);
+      globalThis.rekap.exports.startDrag(conversionId);
     }
   };
 
   const onTooltipClick = (event: MouseEvent) => {
     event.stopPropagation();
     setTooltipShowing(false);
-    globalThis.kap.flags.set('editorDragTooltip', true);
+    globalThis.rekap.flags.set('editorDragTooltip', true);
   };
 
   return (
     <div draggable={isDone} className={styles.videoPreview} onDragStart={onDragStart} onClick={showInFolder}>
       {isDone && conversion?.canPreviewExport && conversion.filePath ? (
-        <img className={styles.image} src={globalThis.kap.media.url(conversion.filePath)} />
+        <img className={styles.image} src={globalThis.rekap.media.url(conversion.filePath)} />
       ) : (
         <video muted className={styles.video} preload="metadata" src={source} />
       )}

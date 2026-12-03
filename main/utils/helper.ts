@@ -5,7 +5,7 @@ import readline from 'node:readline';
 
 import {getBundledBinaryPath} from './bundled-binary';
 
-// Typed client for the native `kap-helper` executable. See native/README.md for the contract.
+// Typed client for the native `rekap-helper` executable. See native/README.md for the contract.
 
 export type HelperErrorCode =
   | 'usage'
@@ -34,7 +34,7 @@ export class HelperError extends Error {
     path?: string | undefined;
     [key: string]: unknown;
   }) {
-    super(event.message ?? 'kap-helper failed');
+    super(event.message ?? 'rekap-helper failed');
     this.name = 'HelperError';
     this.code = (event.code ?? 'helper') as HelperErrorCode;
     this.domain = event.domain;
@@ -48,7 +48,7 @@ let cachedHelperPath: string | undefined;
 // Resolved once: spawning the process should be the only latency when a recording starts.
 export const getHelperPath = () => {
   // `pnpm build:native` copies the binary to native/bin
-  cachedHelperPath ??= process.env.KAP_HELPER_PATH ?? getBundledBinaryPath('kap-helper', 'native');
+  cachedHelperPath ??= process.env.REKAP_HELPER_PATH ?? getBundledBinaryPath('rekap-helper', 'native');
 
   return cachedHelperPath;
 };
@@ -92,7 +92,7 @@ export const runJson = async <Result = Record<string, unknown>>(
       if (error || !result) {
         reject(
           new HelperError({
-            message: lastLines(stderr) || error?.message || `kap-helper ${arguments_[0]} returned no result`,
+            message: lastLines(stderr) || error?.message || `rekap-helper ${arguments_[0]} returned no result`,
           }),
         );
         return;
@@ -214,7 +214,7 @@ export class HelperProcess extends EventEmitter<{
 
   private exitError() {
     return new HelperError({
-      message: this.spawnError?.message ?? (lastLines(this.stderr) || 'kap-helper exited unexpectedly'),
+      message: this.spawnError?.message ?? (lastLines(this.stderr) || 'rekap-helper exited unexpectedly'),
     });
   }
 }
@@ -245,7 +245,7 @@ export type ExportResult = {
 };
 
 /**
-`kap-helper export`: trim, scale, re-encode or (when nothing needs to change) remux a movie.
+`rekap-helper export`: trim, scale, re-encode or (when nothing needs to change) remux a movie.
 */
 export const exportVideo = async (
   inputPath: string,

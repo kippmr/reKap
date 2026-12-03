@@ -126,13 +126,13 @@ export default class Tab extends React.Component<TabProps> {
         {!serviceTitle && (
           <Item subtitle="Open config file" onClick={openConfig}>
             <div className={styles.iconContainer}>
-              <OpenConfigIcon fill="var(--kap)" hoverFill="var(--kap)" onClick={openConfig} />
+              <OpenConfigIcon fill="var(--rekap)" hoverFill="var(--rekap)" onClick={openConfig} />
             </div>
           </Item>
         )}
         <Item last subtitle="View plugin on GitHub" onClick={viewOnGithub}>
           <div className={styles.iconContainer}>
-            <OpenOnGithubIcon size="20px" fill="var(--kap)" hoverFill="var(--kap)" onClick={viewOnGithub} />
+            <OpenOnGithubIcon size="20px" fill="var(--rekap)" hoverFill="var(--rekap)" onClick={viewOnGithub} />
           </div>
         </Item>
       </div>

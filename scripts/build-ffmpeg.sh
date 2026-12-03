@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds a single static arm64 ffmpeg (macOS 27+) into vendor/bin/ffmpeg, from the official release
-# sources of FFmpeg and of the few codec libraries Kap uses (see main/converters/formats.ts).
+# sources of FFmpeg and of the few codec libraries reKap uses (see main/converters/formats.ts).
 #
 #   scripts/build-ffmpeg.sh [--force]
 #
@@ -221,7 +221,7 @@ if ! is_done "x265-$X265_VERSION"; then
   echo "Building x265 $X265_VERSION"
   fetch "$X265_URL" "$X265_SHA256" "x265_$X265_VERSION.tar.gz"
   extract "x265_$X265_VERSION.tar.gz" x265
-  # 8-bit only: Kap always encodes software HEVC as yuv420p (10-bit goes through VideoToolbox)
+  # 8-bit only: reKap always encodes software HEVC as yuv420p (10-bit goes through VideoToolbox)
   cmake_build x265 "$sources/x265/source" -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DENABLE_LIBNUMA=OFF \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5
   mark_done "x265-$X265_VERSION"
@@ -235,7 +235,7 @@ if ! is_done "libvpx-$LIBVPX_VERSION"; then
     mkdir -p "$sources/libvpx-build"
     cd "$sources/libvpx-build"
     # The highest Darwin version libvpx knows about; the deployment target comes from the flags.
-    # No high bit depth: it makes 8-bit encoding slower and Kap's WebM output is always yuv420p.
+    # No high bit depth: it makes 8-bit encoding slower and reKap's WebM output is always yuv420p.
     run libvpx "$sources/libvpx/configure" --prefix="$prefix" --target=arm64-darwin25-gcc \
       --enable-static --disable-shared --enable-pic --enable-vp9 --enable-vp8 \
       --disable-examples --disable-tools --disable-docs --disable-unit-tests \
@@ -284,7 +284,7 @@ fetch "$FFMPEG_URL" "$FFMPEG_SHA256" "ffmpeg-$FFMPEG_VERSION.tar.xz"
 extract "ffmpeg-$FFMPEG_VERSION.tar.xz" ffmpeg
 
 # Everything that can read a file stays (decoders, demuxers, parsers, bitstream filters, hwaccels):
-# Kap opens arbitrary videos. Only what it never produces or uses is left out: network, devices,
+# reKap opens arbitrary videos. Only what it never produces or uses is left out: network, devices,
 # and the encoders, muxers and filters that no code path asks for.
 encoders=(
   libx264 libx265 libvpx_vp9 libsvtav1 libaom_av1 h264_videotoolbox hevc_videotoolbox

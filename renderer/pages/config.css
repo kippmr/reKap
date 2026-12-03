@@ -11,7 +11,7 @@ html {
 
 :root {
   --background-color: #ffffff;
-  --button-color: var(--kap);
+  --button-color: var(--rekap);
 }
 
 @media (prefers-color-scheme: dark) {

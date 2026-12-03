@@ -39,7 +39,7 @@ const Export = ({id}: {id: string}) => {
     (event: DragEvent) => {
       event.preventDefault();
       if (isActionable && exportId) {
-        globalThis.kap.exports.startDrag(exportId);
+        globalThis.rekap.exports.startDrag(exportId);
       }
     },
     [isActionable, exportId],

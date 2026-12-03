@@ -25,14 +25,14 @@ const Dialog = () => {
       }
 
       setIsDisabled(true);
-      return globalThis.kap.dialogWindow.performAction(index);
+      return globalThis.rekap.dialogWindow.performAction(index);
     },
     [data, isDisabled, setIsDisabled],
   );
 
   useEffect(
     () =>
-      globalThis.kap.dialogWindow.onData(
+      globalThis.rekap.dialogWindow.onData(
         async newData =>
           new Promise<Size>(resolve => {
             setData(newData);
@@ -76,7 +76,7 @@ const Dialog = () => {
     measureResolve({width: offsetWidth, height: offsetHeight});
     measureResolve = undefined;
     setMeasureSize(false);
-    globalThis.kap.window.ready();
+    globalThis.rekap.window.ready();
   }, [measureSize]);
 
   if (!data) {

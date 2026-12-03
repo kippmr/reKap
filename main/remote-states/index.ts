@@ -6,7 +6,7 @@ import exportsList, {name as exportsListName} from './exports-list';
 import setupRemoteState, {type RemoteStateInstance} from './setup-remote-state';
 
 // Each remote state lives in main and is mirrored into the pages that subscribe to it through
-// `kap.remoteState` (see renderer/hooks/use-remote-state).
+// `rekap.remoteState` (see renderer/hooks/use-remote-state).
 const remoteStates = new Map<string, RemoteStateInstance>();
 
 export const setupRemoteStates = () => {

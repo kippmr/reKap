@@ -15,7 +15,7 @@ type CreateWindowOptions = {
 
 /**
 The only place a `BrowserWindow` is created: every window is sandboxed and context-isolated, has
-no Node integration and talks to main exclusively through the `window.kap` bridge of the preload.
+no Node integration and talks to main exclusively through the `window.rekap` bridge of the preload.
 
 Windows are created hidden. Callers show them when the page is ready.
 */

@@ -28,7 +28,7 @@ const encodings = new Map<string, Encoding>([
 ]);
 
 /**
-Everything Kap needs to know about a movie, from a single `kap-helper probe` call.
+Everything reKap needs to know about a movie, from a single `rekap-helper probe` call.
 
 Throws a `HelperError` when the file is missing or cannot be opened.
 */

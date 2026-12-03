@@ -78,7 +78,7 @@
 }
 
 .clear:focus {
-  border-color: var(--kap);
+  border-color: var(--rekap);
 }
 
 .clear:hover {

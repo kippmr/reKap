@@ -7,13 +7,13 @@ import {net, protocol} from 'electron';
 
 import {getAppPath, RENDERER_HOST, RENDERER_SCHEME} from './routes';
 
-// `kap://app/<window>/` serves the renderer built by Vite (renderer/out), `kap-media://local/<absolute path>`
+// `rekap://app/<window>/` serves the renderer built by Vite (renderer/out), `rekap-media://local/<absolute path>`
 // streams local video and image files (with Range support, so <video> can seek) to it.
-export const MEDIA_SCHEME = 'kap-media';
+export const MEDIA_SCHEME = 'rekap-media';
 export const MEDIA_HOST = 'local';
 
 // Sent with every page of the renderer. Scripts and styles only come from the app itself, media
-// only through `kap-media:`, nothing is fetched from the network and nothing is evaluated.
+// only through `rekap-media:`, nothing is fetched from the network and nothing is evaluated.
 // (The Vite dev server sends its own, relaxed for HMR: see renderer/vite.config.ts.)
 export const RENDERER_CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
