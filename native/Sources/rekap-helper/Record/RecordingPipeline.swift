@@ -37,6 +37,8 @@ final class RecordingPipeline {
     private let videoReceiver: AVAssetWriterInput.PixelBufferReceiver
     private var audioReceivers: [AudioSource: AVAssetWriterInput.SampleBufferReceiver] = [:]
     private var audioEnd: [AudioSource: CMTime] = [:]
+    /// Sources that have not written a buffer since the last resume.
+    private var audioAwaitingResume: Set<AudioSource> = []
 
     private var timeline = PauseTimeline()
     private var lastVideoTime = CMTime.invalid
@@ -152,8 +154,14 @@ final class RecordingPipeline {
             sampleBuffer.numSamples > 0, sampleBuffer.dataReadiness == .ready,
             case .time(var mapped) = timeline.map(sampleBuffer.presentationTimeStamp)
         else { return }
-        // Keep the track contiguous across a pause: never start before the previous buffer ended.
-        if let end = audioEnd[source], mapped < end { mapped = end }
+        // Never start before the previous buffer ended. The buffer that straddles a pause runs past
+        // the pause point, so the first ones after the resume overlap it: those are dropped rather
+        // than pushed back, which would leave all later audio that much behind the picture.
+        if let end = audioEnd[source], mapped < end {
+            if audioAwaitingResume.contains(source) { return }
+            mapped = end
+        }
+        audioAwaitingResume.remove(source)
 
         var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: mapped, decodeTimeStamp: .invalid)
         if let existing = try? sampleBuffer.sampleTimingInfo(at: 0) { timing.duration = existing.duration }
@@ -205,6 +213,7 @@ final class RecordingPipeline {
     func resume(at time: CMTime) {
         guard timeline.isPaused else { return }
         timeline.resume(at: time)
+        audioAwaitingResume = Set(audioReceivers.keys)
         guard let frame = heldFrame else { return }
         heldFrame = nil
         appendVideo(frame, at: time)

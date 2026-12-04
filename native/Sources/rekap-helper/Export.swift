@@ -16,12 +16,14 @@ enum Export {
         }
         let mute = args.flag("mute")
         let audioTrack = mute ? nil : try await asset.loadTracks(withMediaType: .audio).first
-        let (naturalSize, transform, nominalFps, formats) = try await videoTrack.load(
-            .naturalSize, .preferredTransform, .nominalFrameRate, .formatDescriptions)
+        let (naturalSize, transform, formats) = try await videoTrack.load(
+            .naturalSize, .preferredTransform, .formatDescriptions)
+        // Not the nominal (average) rate: for a variable frame rate recording that is far too low
+        let effectiveFps = try await FrameRate.effective(of: videoTrack)
         let sourceCodec = formats.first.flatMap { VideoCodec(fourcc: fourCharCode($0.mediaSubType.rawValue)) }
         let sourceWidth = Int(naturalSize.width.rounded())
         let sourceHeight = Int(naturalSize.height.rounded())
-        let sourceFps = nominalFps > 0 ? Double(nominalFps) : 30
+        let sourceFps = effectiveFps > 0 ? effectiveFps : 30
 
         // Time range
         let start = max(0, try args.double("start") ?? 0)
@@ -117,6 +119,12 @@ private struct TranscodeJob {
     var transform: CGAffineTransform
     var dropToFps: Double?
 
+    /// Audio formats that can be copied into an MP4 file without re-encoding.
+    private static let mp4AudioFormats: Set<AudioFormatID> = [
+        kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2, kAudioFormatMPEG4AAC_LD,
+        kAudioFormatMPEG4AAC_ELD, kAudioFormatAC3, kAudioFormatEnhancedAC3, kAudioFormatMPEGLayer3,
+    ]
+
     func run() async throws {
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = range
@@ -138,14 +146,39 @@ private struct TranscodeJob {
         nonisolated(unsafe) let videoProvider = reader.outputProvider(for: videoOutput)
         nonisolated(unsafe) let videoReceiver = writer.inputReceiver(for: videoInput)
 
-        // Audio is copied as is; only video needs re-encoding.
+        // Audio is copied as is when MP4 can hold it; otherwise (LPCM in a ProRes movie) it is
+        // decoded and encoded to AAC.
         nonisolated(unsafe) var audioProvider:
             AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>?
         nonisolated(unsafe) var audioReceiver: AVAssetWriterInput.SampleBufferReceiver?
         if let audioTrack {
             let format = try await audioTrack.load(.formatDescriptions).first
-            let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
-            audioProvider = reader.outputProvider(for: AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil))
+            let audioInput: AVAssetWriterInput
+            let audioOutput: AVAssetReaderTrackOutput
+            if let format, Self.mp4AudioFormats.contains(format.mediaSubType.rawValue) {
+                audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
+                audioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: nil)
+            } else {
+                let source = format?.audioStreamBasicDescription
+                let channels = min(max(Int(source?.mChannelsPerFrame ?? 2), 1), 2)
+                let sampleRate = [44_100.0, 48_000.0].contains(source?.mSampleRate ?? 0) ? source!.mSampleRate : 48_000
+                audioOutput = AVAssetReaderTrackOutput(
+                    track: audioTrack,
+                    outputSettings: [
+                        AVFormatIDKey: kAudioFormatLinearPCM,
+                        AVSampleRateKey: sampleRate,
+                        AVNumberOfChannelsKey: channels,
+                    ])
+                audioInput = AVAssetWriterInput(
+                    mediaType: .audio,
+                    outputSettings: [
+                        AVFormatIDKey: kAudioFormatMPEG4AAC,
+                        AVSampleRateKey: sampleRate,
+                        AVNumberOfChannelsKey: channels,
+                        AVEncoderBitRateKey: 80_000 * channels,
+                    ])
+            }
+            audioProvider = reader.outputProvider(for: audioOutput)
             audioReceiver = writer.inputReceiver(for: audioInput)
         }
 
@@ -194,6 +227,13 @@ private struct TranscodeJob {
             writer.cancelWriting()
             try? FileManager.default.removeItem(at: output)
             throw reader.error ?? writer.error ?? error
+        }
+
+        // Running out of samples also happens when reading fails part-way: that is not a result.
+        if reader.status == .failed {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: output)
+            throw reader.error ?? HelperError("Reading \(asset.url.path) failed", code: "io")
         }
 
         writer.endSession(atSourceTime: range.end)

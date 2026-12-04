@@ -41,7 +41,7 @@ Options (all optional):
 | --- | --- | --- | --- |
 | `outputPath` | string | temp `rekap-<uuid>.mp4` | parent directories are created, an existing file is replaced |
 | `displayId` | number | main display | `CGDirectDisplayID`, as reported by `displays` |
-| `cropRect` | `{x,y,width,height}` | whole display | points, top-left origin, relative to that display; clipped to it |
+| `cropRect` | `{x,y,width,height}` | whole display | points, top-left origin, relative to that display; clipped to it, and shrunk by a pixel where needed for an even pixel size |
 | `windowId` | number | | record one window instead (`displayId`, `cropRect`, `exclude*` are ignored) |
 | `fps` | number | 30 | clamped to the display's maximum refresh rate |
 | `showCursor` | bool | true | |
@@ -57,6 +57,9 @@ Options (all optional):
 
 Control: write `pause\n`, `resume\n` or `stop\n` to stdin. `SIGINT`, `SIGTERM`, `SIGHUP` and stdin
 EOF all stop gracefully, so **keep stdin open** for the whole recording (EOF means "parent died").
+`pause` and `resume` are always answered with `paused` / `resumed`, also when the recording was
+already in that state. A stop that arrives before the capture is running takes effect as soon as it
+is, or after 3 s if it never gets there.
 
 Events:
 
@@ -185,13 +188,17 @@ rekap-helper thumbnail /path/file.mp4 --out /path/thumb.jpg [--time 2.5] [--max-
 ```
 
 ```json
-{"audioTracks":1,"bitrate":66670.21875,"codec":"avc1","duration":5.003125,"fileSize":72944,"fps":59.962425231933594,"hasAudio":true,"hasVideo":true,"height":720,"width":1280}
+{"audioTracks":1,"averageFps":12.4,"bitrate":66670.21875,"codec":"avc1","duration":5.003125,"fileSize":72944,"fps":60,"hasAudio":true,"hasVideo":true,"height":720,"width":1280}
 {"height":180,"path":"/path/thumb.jpg","time":2.4866,"width":320}
 ```
 
-`codec` is the sample-description fourcc (`avc1`, `hvc1`, ...), `fps` the nominal (average) frame
-rate, `bitrate` the video track's bit/s. `thumbnail` writes JPEG, or PNG when `--out` ends in
-`.png`; `--max-size` bounds the longer side; `time` in the result is the frame actually used.
+`codec` is the sample-description fourcc (`avc1`, `hvc1`, ...), `bitrate` the video track's bit/s.
+`fps` is the rate frames come at while the picture is moving (from the fastest run of 9 frames),
+which for a recording is the capture rate; `averageFps` is the nominal frame rate, frames divided
+by duration, which is much lower for a recording of a mostly static screen. For constant frame
+rate files they are the same. `thumbnail` writes JPEG, or PNG when `--out` ends in `.png`;
+`--max-size` bounds the longer side; it returns exactly the frame shown at `--time` (clamped to
+the duration), and `time` in the result is that frame's timestamp.
 
 ## export
 
@@ -208,11 +215,13 @@ rekap-helper export <in> <out.mp4> [--start s] [--end s] [--width W] [--height H
 
 - `--codec` defaults to the input's codec. With only one of `--width`/`--height` the other follows
   the aspect ratio; with both, the picture is scaled to fill and centre-cropped. Sizes are rounded
-  to even numbers. `--fps` only ever lowers the frame rate (frames are dropped, timestamps kept).
+  to even numbers. `--fps` only ever lowers the frame rate (frames are dropped, timestamps kept); it is compared with
+  the `fps` that `probe` reports, not the average.
 - `mode` is `passthrough` when codec, size and frame rate already match and neither `--bitrate`
   nor `--quality` is given: the compressed samples are copied and the trim is an edit list
   (milliseconds, frame-accurate start in players that honour edit lists). Otherwise `transcode`:
-  hardware decode to hardware encode, audio copied untouched.
+  hardware decode to hardware encode. Audio is copied untouched when MP4 can hold it (AAC, AC-3,
+  MP3); anything else (LPCM in a ProRes movie) is encoded to AAC.
 - `<out>` is overwritten. Progress is emitted about once per percent.
 
 ## Source layout

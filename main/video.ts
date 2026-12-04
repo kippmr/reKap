@@ -140,7 +140,9 @@ export class Video {
     if (!this.fps || !this.encoding) {
       try {
         const info = await probeVideo(this.filePath);
-        this.fps ||= Math.round(info.fps);
+        // The rate the frames come at while the picture moves (recordings are variable frame
+        // rate, so not the average), and never 0: the editor exports at up to this rate.
+        this.fps ||= Math.max(1, Math.round(info.fps) || 0);
         this.encoding ??= info.encoding;
       } catch {
         // Missing or unreadable file: stays not ready

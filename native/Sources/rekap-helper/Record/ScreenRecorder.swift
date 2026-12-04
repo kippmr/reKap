@@ -12,6 +12,9 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private let launchUptime: TimeInterval
     private var state = State.starting
     private var pendingStop: String?
+    /// `pause` arrived before the pipeline existed; applied when it is installed.
+    private var startPaused = false
+    private var finalizing = false
     private var pipeline: RecordingPipeline?
     private var stream: SCStream?
     private var signalSources: [any DispatchSourceSignal] = []
@@ -78,6 +81,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         let pointSize = sourceRect?.size ?? filter.contentRect.size
         let width = VideoSettings.even(pointSize.width * scale)
         let height = VideoSettings.even(pointSize.height * scale)
+        // Rounding to even pixels can drop one (an odd-sized crop at 1x). Shrink the source to
+        // match, otherwise SCStream rescales the whole picture to fit and text goes soft.
+        let captureRect = sourceRect.map {
+            CGRect(origin: $0.origin, size: CGSize(width: Double(width) / scale, height: Double(height) / scale))
+        }
         let maxFps = await Displays.maximumFramesPerSecond(for: displayID)
         let fps = min(max(options.fps ?? 30, 1), maxFps)
         let hdr = options.hdr ?? false
@@ -97,7 +105,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             : SCStreamConfiguration()
         config.width = width
         config.height = height
-        if let sourceRect { config.sourceRect = sourceRect }
+        if let captureRect { config.sourceRect = captureRect }
         config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
         config.queueDepth = 6
         config.showsCursor = options.showCursor ?? true
@@ -132,12 +140,18 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             if captureSystemAudio { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
             if captureMicrophone { try stream.addStreamOutput(self, type: .microphone, sampleHandlerQueue: queue) }
             queue.sync {
+                if self.startPaused { pipeline.pause(at: hostTimeNow()) }
                 self.pipeline = pipeline
                 self.stream = stream
             }
             try await stream.startCapture()
         } catch {
-            queue.sync { self.state = .stopping }
+            let wasStopping = queue.sync {
+                defer { self.state = .stopping }
+                return self.state == .stopping
+            }
+            // A stop that is already under way owns the pipeline and reports the result itself.
+            if wasStopping { return }
             pipeline.finish(at: hostTimeNow()) { _, _ in }
             throw error
         }
@@ -178,14 +192,25 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
     func handle(command: String) {
         queue.async {
+            // `pause` and `resume` are always answered with the resulting state, also when they
+            // changed nothing, so the caller never waits for a reply that is not coming. While
+            // stopping, `stopped` (or the exit) is the answer.
             switch command {
             case "pause":
-                guard self.state == .recording, let pipeline = self.pipeline, !pipeline.isPaused else { return }
-                pipeline.pause(at: hostTimeNow())
+                guard self.state != .stopping else { return }
+                if let pipeline = self.pipeline {
+                    if !pipeline.isPaused { pipeline.pause(at: hostTimeNow()) }
+                } else {
+                    self.startPaused = true
+                }
                 Output.emit(["event": "paused"])
             case "resume":
-                guard self.state == .recording, let pipeline = self.pipeline, pipeline.isPaused else { return }
-                pipeline.resume(at: hostTimeNow())
+                guard self.state != .stopping else { return }
+                if let pipeline = self.pipeline {
+                    if pipeline.isPaused { pipeline.resume(at: hostTimeNow()) }
+                } else {
+                    self.startPaused = false
+                }
                 Output.emit(["event": "resumed"])
                 self.checkFailure()
             case "stop":
@@ -209,7 +234,17 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         switch state {
         case .stopping: return
         case .starting:
-            pendingStop = pendingStop ?? reason
+            guard pendingStop == nil else { return }
+            pendingStop = reason
+            // Normally start() picks this up as soon as the capture runs. If it is stuck (the
+            // capture service not answering), stop anyway: signals are ignored, so nothing else
+            // would end the process.
+            queue.asyncAfter(deadline: .now() + 3) {
+                guard self.state == .starting else { return }
+                Output.log("capture did not start in time, stopping")
+                self.state = .recording
+                self.stop(reason: reason)
+            }
             return
         case .recording: break
         }
@@ -219,7 +254,20 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
 
         let finalize: @Sendable () -> Void = { [self] in
             queue.async {
-                guard let pipeline = self.pipeline else { exit(1) }
+                // Called by both the capture service's answer and the timeout below. Only the
+                // first call counts: the second must not touch a writer that is still finishing.
+                guard !self.finalizing else { return }
+                self.finalizing = true
+                guard let pipeline = self.pipeline else {
+                    // Stopped before start() got as far as creating the writer
+                    var object: [String: Any] = [
+                        "event": "stopped", "reason": reason, "path": NSNull(),
+                        "duration": 0, "frames": 0, "dropped": 0,
+                    ]
+                    if let error { object["error"] = (error as NSError).localizedDescription }
+                    Output.emit(object)
+                    exit(0)
+                }
                 self.pipeline = nil
                 pipeline.finish(at: stopTime) { summary, writerError in
                     if let writerError {
