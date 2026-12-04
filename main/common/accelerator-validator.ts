@@ -4,7 +4,20 @@
 // Also, this extracts the right accelerator from a keyboard event, checking the
 // location for numpad keys and special characters for when shift is pressed
 
-const modifiers = new Set(['Command', 'Alt', 'Option', 'Shift', 'Cmd', 'Control', 'Ctrl']);
+const modifiers = new Set([
+  'Command',
+  'Cmd',
+  'Control',
+  'Ctrl',
+  'CommandOrControl',
+  'CmdOrCtrl',
+  'Alt',
+  'Option',
+  'AltGr',
+  'Shift',
+  'Super',
+  'Meta',
+]);
 
 const codes = [
   'Plus',
@@ -22,6 +35,8 @@ const codes = [
   'Down',
   'Left',
   'Right',
+  'Home',
+  'End',
   'PageUp',
   'PageDown',
   'Escape',
@@ -29,6 +44,11 @@ const codes = [
   'VolumeUp',
   'VolumeDown',
   'VolumeMute',
+  'MediaNextTrack',
+  'MediaPreviousTrack',
+  'MediaStop',
+  'MediaPlayPause',
+  'PrintScreen',
   'num0',
   'num1',
   'num2',
@@ -99,6 +119,11 @@ const namedKeyCodeMap = new Map([
   ['ArrowLeft', 'Left'],
   ['ArrowRight', 'Right'],
   ['Clear', 'Numlock'],
+  ['NumLock', 'Numlock'],
+  ['ScrollLock', 'Scrolllock'],
+  ['AudioVolumeUp', 'VolumeUp'],
+  ['AudioVolumeDown', 'VolumeDown'],
+  ['AudioVolumeMute', 'VolumeMute'],
 ]);
 
 export const checkAccelerator = (accelerator: string) => {
@@ -116,5 +141,11 @@ export const checkAccelerator = (accelerator: string) => {
   return metaKeys.every(part => modifiers.has(part)) && metaKeys.some(part => part !== 'Shift');
 };
 
+// `key` is `KeyboardEvent.key`. Named keys (`Enter`, `Tab`, `Backspace`, `PageUp`, `F5`, ...) are
+// already spelled like their accelerator and the check above is case sensitive: only single
+// characters are upper-cased. A numpad key without a `num*` name (Enter) is the regular key.
 export const eventKeyToAccelerator = (key: string, location: number) =>
-  location === 3 ? numpadKeyMap.get(key) : (namedKeyCodeMap.get(key) ?? shiftKeyMap.get(key) ?? key.toUpperCase());
+  (location === 3 ? numpadKeyMap.get(key) : undefined) ??
+  namedKeyCodeMap.get(key) ??
+  shiftKeyMap.get(key) ??
+  (key.length === 1 ? key.toUpperCase() : key);

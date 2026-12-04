@@ -108,8 +108,7 @@ const ShortcutInput = ({shortcut = '', onChange, tabIndex}: ShortcutInputProps) 
     const mappedKey =
       (keyCode > 47 && keyCode < 58) || (keyCode > 64 && keyCode < 91) ? String.fromCharCode(keyCode) : key;
 
-    // An unmapped numpad key yields `undefined`: the accelerator check below rejects it
-    const keys = [...metaKeys, eventKeyToAccelerator(mappedKey, location)] as string[];
+    const keys = [...metaKeys, eventKeyToAccelerator(mappedKey, location)];
     const accelerator = keys.join('+');
     setIsEditing(false);
     if (checkAccelerator(accelerator)) {

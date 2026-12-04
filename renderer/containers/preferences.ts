@@ -192,7 +192,14 @@ export default class PreferencesContainer extends Store<PreferencesState> {
 
   install = async (name: string) => {
     this.setState({pluginBeingInstalled: name});
-    const result = await globalThis.rekap.plugins.install(name);
+    let result: PluginInfo | undefined;
+
+    try {
+      result = await globalThis.rekap.plugins.install(name);
+    } catch (error) {
+      globalThis.rekap.errors.show(error);
+    }
+
     const {pluginsInstalled = [], pluginsFromNpm = []} = this.state;
 
     if (result) {
@@ -209,16 +216,32 @@ export default class PreferencesContainer extends Store<PreferencesState> {
   };
 
   uninstall = async (name: string) => {
-    const onTransitionEnd = async () => {
-      const plugin = await globalThis.rekap.plugins.uninstall(name);
-      const {pluginsInstalled = [], pluginsFromNpm = []} = this.state;
+    // The plugin has a switch in both tabs, and each one ends its transition: uninstall once
+    let hasStarted = false;
 
-      this.setState({
-        pluginsInstalled: pluginsInstalled.filter(p => p.name !== name),
-        pluginsFromNpm: plugin ? [plugin, ...pluginsFromNpm].toSorted(byName) : pluginsFromNpm,
-        pluginBeingUninstalled: undefined,
-        onTransitionEnd: undefined,
-      });
+    const onTransitionEnd = async () => {
+      if (hasStarted) {
+        return;
+      }
+
+      hasStarted = true;
+
+      try {
+        const plugin = await globalThis.rekap.plugins.uninstall(name);
+        const {pluginsInstalled = [], pluginsFromNpm = []} = this.state;
+
+        this.setState({
+          pluginsInstalled: pluginsInstalled.filter(p => p.name !== name),
+          pluginsFromNpm: plugin
+            ? [plugin, ...pluginsFromNpm.filter(p => p.name !== name)].toSorted(byName)
+            : pluginsFromNpm,
+        });
+      } catch (error) {
+        globalThis.rekap.errors.show(error);
+      } finally {
+        // Also when it failed: the switches are disabled while a plugin is being uninstalled
+        this.setState({pluginBeingUninstalled: undefined, onTransitionEnd: undefined});
+      }
     };
 
     this.setState({pluginBeingUninstalled: name, onTransitionEnd});
