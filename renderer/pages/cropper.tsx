@@ -39,7 +39,11 @@ const setDisplay = () => {
 const handleKeyEvent = (event: KeyboardEvent) => {
   switch (event.key) {
     case 'Escape': {
-      globalThis.rekap.window.close();
+      // The window stays focused after the record button is clicked: it is the recording overlay then
+      if (!cropperContainer.state.willStartRecording && !cropperContainer.state.isRecording) {
+        globalThis.rekap.window.close();
+      }
+
       break;
     }
 

@@ -104,8 +104,9 @@ export default class CropperContainer extends Store<CropperState> {
       isActive,
       isReady: true,
       displayId: id,
-      x: x || screenWidth / 2,
-      y: y || screenHeight / 2,
+      // `??`: 0 is a position (a selection against the left or top edge)
+      x: x ?? screenWidth / 2,
+      y: y ?? screenHeight / 2,
       width,
       height,
       ratio,
@@ -236,7 +237,14 @@ export default class CropperContainer extends Store<CropperState> {
   };
 
   selectApp = (app: CropperApp) => {
-    const {x, y, width, height, ownerName} = app;
+    const {ownerName} = app;
+    const {screenWidth, screenHeight} = this.state;
+    // The part of the window that is on this display
+    const x = Math.max(0, app.x);
+    const y = Math.max(0, app.y);
+    const width = Math.max(0, Math.min(screenWidth, app.x + app.width) - x);
+    const height = Math.max(0, Math.min(screenHeight, app.y + app.height) - y);
+
     this.setState({selectedApp: ownerName});
     this.setBounds(
       {
@@ -289,7 +297,19 @@ export default class CropperContainer extends Store<CropperState> {
     this.cursorContainer.addCursorObserver(this.pick);
   };
 
-  pick = ({pageX, pageY}: CursorPosition) => {
+  // The pointer is captured during a gesture, so it is also reported outside of the window (on
+  // another display): the selection ends at the edge of this one
+  clampToScreen = ({pageX, pageY}: CursorPosition): CursorPosition => {
+    const {screenWidth, screenHeight} = this.state;
+
+    return {
+      pageX: Math.max(0, Math.min(screenWidth, pageX)),
+      pageY: Math.max(0, Math.min(screenHeight, pageY)),
+    };
+  };
+
+  pick = (position: CursorPosition) => {
+    const {pageX, pageY} = this.clampToScreen(position);
     const {original, isPicking} = this.state;
     const width = Math.abs(original.pageX - pageX);
     const height = Math.abs(original.pageY - pageY);
@@ -353,7 +373,7 @@ export default class CropperContainer extends Store<CropperState> {
       return;
     }
 
-    const {x = 0, y = 0, width = 0, height = 0, ratio} = this.state;
+    const {x = 0, y = 0, width = 0, height = 0, ratio, screenWidth, screenHeight} = this.state;
     this.setState({
       currentHandle: undefined,
       isResizing: false,
@@ -361,12 +381,13 @@ export default class CropperContainer extends Store<CropperState> {
       isPicking: false,
     });
     this.cursorContainer.removeCursorObserver(this.resize);
+    // What is saved (and recorded) is always inside the display
     this.setBounds({
       ...resizeTo(
         {x, y},
         {
-          width: Math.max(minWidth, width),
-          height: Math.max(minHeight, height),
+          width: Math.min(screenWidth, Math.max(minWidth, width)),
+          height: Math.min(screenHeight, Math.max(minHeight, height)),
         },
       ),
       ratio,
@@ -424,7 +445,8 @@ export default class CropperContainer extends Store<CropperState> {
     this.setBounds(updates, {save: false});
   };
 
-  resize = ({pageX, pageY}: CursorPosition) => {
+  resize = (position: CursorPosition) => {
+    const {pageX, pageY} = this.clampToScreen(position);
     const {
       currentHandle,
       x = 0,

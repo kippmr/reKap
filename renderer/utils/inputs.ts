@@ -56,9 +56,9 @@ export const resizeTo = (bounds: Bounds, target: {width: number; height: number}
   const {x, y} = bounds as {x: number; y: number};
   return {
     width: target.width,
-    x: Math.min(x, screenWidth - target.width),
+    x: Math.max(0, Math.min(x, screenWidth - target.width)),
     height: target.height,
-    y: Math.min(y, screenHeight - target.height),
+    y: Math.max(0, Math.min(y, screenHeight - target.height)),
   };
 };
 

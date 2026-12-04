@@ -123,8 +123,8 @@ export default class ActionBarContainer extends Store<ActionBarState> {
     this.updateSettings({advanced: !advanced});
 
     if (!advanced) {
-      const width = screenWidth * 0.2;
-      const height = width * 0.75; // 4:3
+      const width = Math.round(screenWidth * 0.2);
+      const height = Math.round(width * 0.75); // 4:3
       this.cropperContainer.setSize({
         width,
         height,
