@@ -1,8 +1,8 @@
 # Maintaining
 
-## Developing Kap
+## Developing reKap
 
-Run `pnpm dev` to start the renderer dev server ([Vite](https://vite.dev), with hot module replacement), rebuild the main process on change, and launch Kap.
+Run `pnpm dev` to start the renderer dev server ([Vite](https://vite.dev), with hot module replacement), rebuild the main process on change, and launch reKap.
 
 The renderer (`renderer/`) is a React app built by Vite with one HTML entry per window (`renderer/windows/<window>/`). Components are styled with [CSS Modules](https://github.com/css-modules/css-modules) (`component.module.css` next to `component.tsx`); `renderer/styles/global.css` holds the variables and the few classes shared by every window.
 
@@ -10,19 +10,19 @@ Linting is done with [oxlint](https://oxc.rs/docs/guide/usage/linter) and format
 
 ## Bundled ffmpeg and gifsicle
 
-Kap ships its own arm64 builds of ffmpeg and gifsicle. `pnpm build:vendor` builds them from pinned upstream sources into `vendor/bin` (`scripts/build-ffmpeg.sh`, `scripts/build-gifsicle.sh`); `pnpm dist` expects them to be there. [`vendor/README.md`](vendor/README.md) lists the versions and licences (the ffmpeg binary is GPL) and how to update them.
+reKap ships its own arm64 builds of ffmpeg and gifsicle. `pnpm build:vendor` builds them from pinned upstream sources into `vendor/bin` (`scripts/build-ffmpeg.sh`, `scripts/build-gifsicle.sh`); `pnpm dist` expects them to be there. [`vendor/README.md`](vendor/README.md) lists the versions and licences (the ffmpeg binary is GPL) and how to update them.
 
 ## Releasing a new version
 
 _(You can do all the steps on github.com)_
 
-- Go to https://github.com/wulkano/kap/releases
+- Go to https://github.com/kippmr/reKap/releases
 - Click `Draft a new release`
 - Write the new version, prefixed with `v`, in the `Tag version` field (Example: `v2.0.0`)
 - Leave the `Release title` field blank
 - Write release notes
 - Click `Save draft`
-- Change `version` [here](https://github.com/wulkano/kap/blob/main/package.json#L4) to the new version and use the version number as the commit title (Example: `2.0.0`)
+- Change `version` [here](https://github.com/kippmr/reKap/blob/main/package.json#L4) to the new version and use the version number as the commit title (Example: `2.0.0`)
 - Build the app locally with `pnpm dist` and attach the binaries from the `dist` folder to the release
 - Click `Edit` on the release, and then click `Publish release`
 

@@ -1,54 +1,38 @@
-<p align="center">
-  <img src="https://getkap.co/static/favicon/kap.svg" height="64">
-  <h3 align="center">Kap</h3>
-  <p align="center">An open-source screen recorder built with web technology<p>
-</p>
+<h3 align="center">reKap</h3>
+<p align="center">A fast, native screen recorder for macOS, based on <a href="https://github.com/wulkano/Kap">Kap</a></p>
 
-[![SWUbanner](https://raw.githubusercontent.com/vshymanskyy/StandWithUkraine/main/banner2-direct.svg)](https://vshymanskyy.github.io/StandWithUkraine/)
+reKap picks up where Kap left off. Kap stopped working once macOS dropped Rosetta, because its recording helpers were Intel-only. reKap records through ScreenCaptureKit with a native Apple silicon helper, ships its own arm64 builds of ffmpeg and gifsicle, and keeps Kap's plugin format.
 
-## Get Kap
+## Requirements
 
-Download the latest release:
+macOS 27 or later on Apple silicon.
 
-- [Apple silicon](https://getkap.co/api/download/arm64)
-- [Intel](https://getkap.co/api/download/x64)
+## Get reKap
 
-Or install with [Homebrew-Cask](https://caskroom.github.io):
+Download the latest build from the [releases page](https://github.com/kippmr/reKap/releases), or [build it from source](CONTRIBUTING.md).
 
-```sh
-brew install --cask kap
-```
-
-## How To Use Kap
+## How to use reKap
 
 Click the menu bar icon to bring up the screen recorder. After selecting what portion of the screen you'd like to record, hit the record button to start recording. Click the menu bar icon again to stop the recording.
 
 > Tip: While recording, Option-click the menu bar icon to pause or right-click for more options.
 
-## Contribute
-
-Read the [contribution guide](contributing.md).
+Recordings can be exported as GIF, MP4 (H.264 or HEVC), WebM, AV1 and APNG.
 
 ## Plugins
 
-For more info on how to create plugins, read the [plugins docs](docs/plugins.md).
+reKap uses the same plugin format as Kap (npm packages named `kap-*`). Install them from the Plugins pane in Preferences. To write one, read the [plugins docs](docs/plugins.md).
 
-## Dev builds
+## Privacy
 
-Download [`main`](https://kap-artifacts.now.sh/main) or builds for any other branch using: `https://kap-artifacts.now.sh/<branch>`. Note that these builds are unsupported and may have issues.
+reKap has no analytics, crash reporting or update checks. See [PRIVACY.md](PRIVACY.md).
 
-## Related Repositories
+## Contribute
 
-- [Website](https://github.com/wulkano/kap-website)
-- [Aperture](https://github.com/wulkano/aperture)
+Read the [contribution guide](CONTRIBUTING.md).
 
-## Newsletter
+## License
 
-[Subscribe](http://eepurl.com/ch90_1)
+reKap is licensed under the [GNU General Public License, version 3 or later](LICENSE).
 
-## Thanks
-
-- [▲ Vercel](https://vercel.com/) for fast deployments served from the edge, hosting our website, downloads, and updates.
-- [● CircleCI](https://circleci.com/) for supporting the open source community and making our builds fast and reliable.
-- [△ Sentry](https://sentry.io/) for letting us know when Kap isn't behaving and helping us eradicate said behaviour.
-- Our [contributors](https://github.com/wulkano/kap/contributors) who help maintain Kap and make screen recording and sharing easy.
+It is a fork of [Kap](https://github.com/wulkano/Kap) by Wulkano and contributors, whose code remains under the MIT License. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
