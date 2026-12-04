@@ -17,6 +17,7 @@
     "build:gifsicle": "scripts/build-gifsicle.sh",
     "build:ffmpeg": "scripts/build-ffmpeg.sh",
     "build:vendor": "pnpm build:gifsicle && pnpm build:ffmpeg",
+    "icons": "swift scripts/generate-icons.swift",
     "build": "pnpm build:vendor && pnpm build:native && pnpm build:main && pnpm build:renderer",
     "start": "pnpm build:main && electron .",
     "pack": "pnpm build && electron-builder --dir",

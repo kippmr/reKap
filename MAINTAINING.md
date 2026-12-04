@@ -12,6 +12,10 @@ Linting is done with [oxlint](https://oxc.rs/docs/guide/usage/linter) and format
 
 reKap ships its own arm64 builds of ffmpeg and gifsicle. `pnpm build:vendor` builds them from pinned upstream sources into `vendor/bin` (`scripts/build-ffmpeg.sh`, `scripts/build-gifsicle.sh`); `pnpm dist` expects them to be there. [`vendor/README.md`](vendor/README.md) lists the versions and licences (the ffmpeg binary is GPL) and how to update them.
 
+## Icons
+
+The app icon, the in-app dialog icon and the menu bar icons (including the 64 loading frames) are drawn by `scripts/generate-icons.swift`. Change the design there and run `pnpm icons` to regenerate every file.
+
 ## Releasing a new version
 
 _(You can do all the steps on github.com)_

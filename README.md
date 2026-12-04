@@ -1,3 +1,4 @@
+<p align="center"><img src="renderer/assets/rekap-icon.png" height="96" alt="reKap icon"></p>
 <h3 align="center">reKap</h3>
 <p align="center">A fast, native screen recorder for macOS, based on <a href="https://github.com/wulkano/Kap">Kap</a></p>
 
