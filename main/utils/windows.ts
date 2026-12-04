@@ -38,7 +38,8 @@ const store = new Store<{
   },
 });
 
-const getUsageKey = (window: MacWindow) => window.bundleId ?? window.ownerName;
+// The helper reports an empty bundle identifier for applications without one
+const getUsageKey = (window: MacWindow) => window.bundleId || window.ownerName;
 
 const getWindowList = async () => {
   // 32 px icons: 16 pt at 2x

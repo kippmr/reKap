@@ -17,7 +17,9 @@ export type HelperErrorCode =
   | 'io'
   | 'system'
   // Not emitted by the helper: it could not be spawned, crashed or produced no result
-  | 'helper';
+  | 'helper'
+  // Not emitted by the helper: it did not report what `waitForWithin` was waiting for in time
+  | 'timeout';
 
 export class HelperError extends Error {
   readonly code: HelperErrorCode;
@@ -167,12 +169,65 @@ export class HelperProcess extends EventEmitter<{
   reports an error or exits first.
   */
   async waitFor<T extends HelperEvent = HelperEvent>(...names: string[]): Promise<T> {
+    return this.wait<T>(names);
+  }
+
+  /**
+  Like `waitFor`, but also rejects (with the code `timeout`) when nothing happened after `timeout` milliseconds.
+  */
+  async waitForWithin<T extends HelperEvent = HelperEvent>(timeout: number, ...names: string[]): Promise<T> {
+    return this.wait<T>(names, timeout);
+  }
+
+  kill(signal: NodeJS.Signals = 'SIGTERM') {
+    if (!this.hasExited) {
+      this.child.kill(signal);
+    }
+  }
+
+  /**
+  Ask the helper to quit and resolve once it is gone. It is killed if it has not quit after `grace` milliseconds.
+  */
+  async terminate(grace = 5000) {
+    if (this.hasExited) {
+      return;
+    }
+
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(() => {
+        this.kill('SIGKILL');
+      }, grace);
+
+      this.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+
+      this.kill();
+    });
+  }
+
+  private async wait<T extends HelperEvent>(names: string[], timeout?: number): Promise<T> {
     if (this.hasExited) {
       throw this.exitError();
     }
 
     return new Promise<T>((resolve, reject) => {
+      const timer =
+        timeout === undefined
+          ? undefined
+          : setTimeout(() => {
+              cleanup();
+              reject(
+                new HelperError({
+                  code: 'timeout',
+                  message: `rekap-helper did not report “${names.join('” or “')}” in time`,
+                }),
+              );
+            }, timeout);
+
       const cleanup = () => {
+        clearTimeout(timer);
         this.off('event', onEvent);
         this.off('exit', onExit);
       };
@@ -195,12 +250,6 @@ export class HelperProcess extends EventEmitter<{
       this.on('event', onEvent);
       this.on('exit', onExit);
     });
-  }
-
-  kill(signal: NodeJS.Signals = 'SIGTERM') {
-    if (!this.hasExited) {
-      this.child.kill(signal);
-    }
   }
 
   private finish(code: number | undefined) {

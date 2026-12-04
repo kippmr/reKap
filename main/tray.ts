@@ -63,7 +63,8 @@ export const setRecordingTray = () => {
   tray.removeAllListeners('click');
   tray.removeAllListeners('right-click');
 
-  tray.once('click', onRecordingTrayClick);
+  // Not `once`: a click the recorder ignores (it guards re-entry itself) must not leave the icon dead
+  tray.on('click', onRecordingTrayClick);
   tray.on('right-click', openRecordingContextMenu);
 };
 
@@ -74,8 +75,12 @@ export const setPausedTray = () => {
   tray.removeAllListeners('right-click');
 
   tray.setImage(staticPath('pauseTemplate.png'));
-  tray.once('click', resumeRecording);
+  tray.on('click', onPausedTrayClick);
   tray.on('right-click', openPausedContextMenu);
+};
+
+const onPausedTrayClick = () => {
+  resumeRecording();
 };
 
 const onRecordingTrayClick = (event: KeyboardEvent) => {

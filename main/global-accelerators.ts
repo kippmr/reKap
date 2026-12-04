@@ -31,7 +31,10 @@ export const setCropperShortcutAction = (action = openCropper) => {
 
 const registerShortcut = (shortcut: string, action: () => void) => {
   try {
-    globalShortcut.register(shortcut, action);
+    // `false` when the system or another application already holds the shortcut
+    if (!globalShortcut.register(shortcut, action)) {
+      log.warn('Could not register shortcut', shortcut);
+    }
   } catch (error) {
     log.error('Error registering shortcut', shortcut, error);
   }

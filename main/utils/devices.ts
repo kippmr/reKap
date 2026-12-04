@@ -76,7 +76,8 @@ export const initializeDevices = async () => {
   if (audioInputDeviceId !== defaultInputDeviceId && hasMicrophoneAccess()) {
     const devices = await getAudioDevices();
 
-    if (devices.every(device => device.id !== audioInputDeviceId)) {
+    // An empty list is a failed listing, not a missing device
+    if (devices.length > 0 && devices.every(device => device.id !== audioInputDeviceId)) {
       settings.set('audioInputDeviceId', defaultInputDeviceId);
     }
   }

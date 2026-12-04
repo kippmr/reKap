@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import process from 'node:process';
 
 import log from 'electron-log/main';
@@ -17,6 +18,7 @@ import {showError} from './utils/errors';
 import {getHelperPath, HelperError, HelperProcess, type HelperEvent} from './utils/helper';
 import {temporaryFile} from './utils/temp';
 import {Recording} from './video';
+import {closeRecordingCroppers} from './windows/cropper';
 import {windowManager} from './windows/manager';
 
 // Client of `rekap-helper record`: one long-lived child process per recording that reports
@@ -24,6 +26,12 @@ import {windowManager} from './windows/manager';
 
 // Resolve the helper path at load, so spawning is the only latency when a recording starts
 getHelperPath();
+
+// How long the helper gets to report its first frame. Generous: the system may be showing its own
+// screen recording prompt in the meantime.
+const startTimeout = 30_000;
+// How long the helper gets to answer `pause` / `resume`
+const commandTimeout = 5000;
 
 let recordingPlugins: Array<{plugin: InstalledPlugin; service: RecordService}> = [];
 const serviceState = new Map<string, RecordServiceState>();
@@ -38,6 +46,10 @@ let hasStarted = false;
 let isPaused = false;
 // True once we have asked the helper to stop (or killed it): whatever it reports next is expected
 let isStopping = false;
+// A `pause` / `resume` has been sent and not answered yet
+let isCommandPending = false;
+// Settles when the recording that is starting up is either running or over
+let startup: Promise<void> | undefined;
 
 // Recorded time, not counting pauses (shown in the tray menu)
 let overallDuration = 0;
@@ -85,7 +97,7 @@ const callPlugins = async (method: RecordServiceHook) =>
   );
 
 const cleanup = async () => {
-  windowManager.cropper?.close();
+  closeRecordingCroppers();
   resetTray();
 
   helper = undefined;
@@ -93,13 +105,26 @@ const cleanup = async () => {
   hasStarted = false;
   isPaused = false;
   isStopping = false;
+  isCommandPending = false;
   overallDuration = 0;
   currentDurationStart = 0;
 
-  await callPlugins('didStopRecording');
+  // The hooks are handed their state right here, synchronously. Everything else is reset before
+  // they are awaited: the next recording may start while a hook is still busy, and must not have
+  // its state or shortcut taken away when that hook is done.
+  const hooks = callPlugins('didStopRecording');
   serviceState.clear();
-
   setCropperShortcutAction();
+
+  await hooks;
+};
+
+const removeFile = (filePath: string) => {
+  try {
+    fs.rmSync(filePath, {force: true});
+  } catch (error) {
+    log.warn('Could not remove', filePath, error);
+  }
 };
 
 const showRecordingError = (error: unknown) => {
@@ -203,11 +228,7 @@ const watchHelper = (recorder: HelperProcess) => {
   });
 };
 
-export const startRecording = async (options: StartRecordingOptions) => {
-  if (past) {
-    return;
-  }
-
+const start = async (options: StartRecordingOptions) => {
   const startedAt = Date.now();
   past = startedAt;
   recordingName = undefined;
@@ -239,6 +260,10 @@ export const startRecording = async (options: StartRecordingOptions) => {
   }
 
   recordingPlugins = plugins.recordingPlugins.flatMap(plugin => {
+    if (!plugin.isCompatible) {
+      return [];
+    }
+
     const {validServices} = plugin.config;
     return (
       plugin.recordServicesWithStatus
@@ -254,11 +279,19 @@ export const startRecording = async (options: StartRecordingOptions) => {
 
   await callPlugins('willStartRecording');
 
+  // The app started quitting while the hooks were running
+  if (isStopping) {
+    await endRecording({openEditor: false});
+    return;
+  }
+
+  const outputPath = temporaryFile({extension: 'mp4'});
+
   const recorder = new HelperProcess([
     'record',
     '--options',
     JSON.stringify({
-      outputPath: temporaryFile({extension: 'mp4'}),
+      outputPath,
       displayId: recordingOptions.screenId,
       cropRect: recordingOptions.cropArea,
       fps: recordingOptions.fps,
@@ -274,32 +307,41 @@ export const startRecording = async (options: StartRecordingOptions) => {
 
   helper = recorder;
 
+  let started: HelperEvent | undefined;
+  let startError: unknown;
+
   try {
-    const started = await recorder.waitFor('started');
-
-    // The helper falls back to HEVC when H264 cannot encode the size, and clamps the frame rate
-    recordingOptions.videoCodec = started.codec === 'hevc' ? Encoding.hevc : Encoding.h264;
-    recordingOptions.fps = started.fps as number;
-
-    hasStarted = true;
-    overallDuration = 0;
-    currentDurationStart = Date.now();
-
-    setCurrentRecording({
-      filePath: started.path as string,
-      name: recordingName,
-      recordingOptions,
-      plugins: serializeEditPluginState(),
-    });
-
-    watchHelper(recorder);
+    started = await recorder.waitForWithin(startTimeout, 'started');
   } catch (error) {
-    // `isStopping` means the app is quitting and killed the helper before it got going
+    startError = error;
+  }
+
+  // `isStopping` means the app is quitting and told the helper to quit before it got going. The
+  // helper may still have reported its first frame on the way out: that is not a recording.
+  if (!started || isStopping) {
     const wasCanceled = isStopping;
-    recorder.kill();
-    await endRecording({error: wasCanceled ? undefined : error, openEditor: false});
+    await recorder.terminate();
+    removeFile(outputPath);
+    await endRecording({error: wasCanceled ? undefined : startError, openEditor: false});
     return;
   }
+
+  // The helper falls back to HEVC when H264 cannot encode the size, and clamps the frame rate
+  recordingOptions.videoCodec = started.codec === 'hevc' ? Encoding.hevc : Encoding.h264;
+  recordingOptions.fps = started.fps as number;
+
+  hasStarted = true;
+  overallDuration = 0;
+  currentDurationStart = Date.now();
+
+  setCurrentRecording({
+    filePath: started.path as string,
+    name: recordingName,
+    recordingOptions,
+    plugins: serializeEditPluginState(),
+  });
+
+  watchHelper(recorder);
 
   log.info(`Started recording after ${(Date.now() - startedAt) / 1000}s`);
   windowManager.cropper?.setRecording();
@@ -315,6 +357,24 @@ export const startRecording = async (options: StartRecordingOptions) => {
   }
 };
 
+export const startRecording = async (options: StartRecordingOptions) => {
+  if (past) {
+    return;
+  }
+
+  // Sets `past` before it first yields
+  const starting = start(options);
+  startup = starting;
+
+  try {
+    await starting;
+  } finally {
+    if (startup === starting) {
+      startup = undefined;
+    }
+  }
+};
+
 const finishRecording = async ({openEditor}: {openEditor: boolean}) => {
   // Ensure we only stop recording once
   if (!past || isStopping) {
@@ -324,10 +384,16 @@ const finishRecording = async ({openEditor}: {openEditor: boolean}) => {
   const recorder = helper;
 
   if (!recorder || !hasStarted) {
-    // Still starting up. Only quitting the app interrupts that.
+    // Still starting up. Only quitting the app interrupts that: `start` notices `isStopping` and
+    // ends the recording itself, which is what we wait for.
     if (!openEditor) {
       isStopping = true;
-      recorder?.kill();
+
+      try {
+        await Promise.all([recorder?.terminate(), startup]);
+      } catch (error) {
+        log.error(error);
+      }
     }
 
     return;
@@ -362,25 +428,37 @@ export const stopRecordingWithNoEdit = async () => finishRecording({openEditor: 
 
 const sendCommand = async (command: 'pause' | 'resume', answer: 'paused' | 'resumed') => {
   const recorder = helper!;
+  isCommandPending = true;
 
   try {
-    const answered = recorder.waitFor(answer);
+    const answered = recorder.waitForWithin(commandTimeout, answer);
     recorder.send(command);
     await answered;
-    return true;
   } catch (error) {
     // If the helper ended the recording in the meantime, `watchHelper` has already dealt with it
     if (helper === recorder && !isStopping) {
-      await endRecording({error, openEditor: false});
+      if (error instanceof HelperError && error.code === 'timeout') {
+        // The recording itself is fine: leave it running, the command can be given again
+        log.warn(`The recorder did not answer “${command}”`);
+      } else {
+        await endRecording({error, openEditor: false});
+      }
     }
 
     return false;
+  } finally {
+    if (helper === recorder) {
+      isCommandPending = false;
+    }
   }
+
+  // The recording may have been stopped while the helper was answering
+  return helper === recorder && !isStopping;
 };
 
 export const pauseRecording = async () => {
   // Ensure we only pause if there's a recording in progress and if it's currently not paused
-  if (!past || !hasStarted || isPaused || isStopping) {
+  if (!past || !hasStarted || isPaused || isStopping || isCommandPending) {
     return;
   }
 
@@ -396,7 +474,7 @@ export const pauseRecording = async () => {
 
 export const resumeRecording = async () => {
   // Ensure we only resume if there's a recording in progress and if it's currently paused
-  if (!past || !hasStarted || !isPaused || isStopping) {
+  if (!past || !hasStarted || !isPaused || isStopping || isCommandPending) {
     return;
   }
 

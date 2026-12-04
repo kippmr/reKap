@@ -44,14 +44,16 @@ const getCogMenuTemplate = async (): Promise<MenuOptions> => [
 ];
 
 const getPluginsItem = (): MenuOptions[number] => {
-  const items = plugins.recordingPlugins.flatMap(plugin =>
-    plugin.recordServicesWithStatus.map(service => ({
-      label: service.title,
-      type: 'checkbox' as const,
-      checked: service.isEnabled,
-      click: async () => service.setEnabled(!service.isEnabled),
-    })),
-  );
+  const items = plugins.recordingPlugins
+    .filter(plugin => plugin.isCompatible)
+    .flatMap(plugin =>
+      plugin.recordServicesWithStatus.map(service => ({
+        label: service.title,
+        type: 'checkbox' as const,
+        checked: service.isEnabled,
+        click: async () => service.setEnabled(!service.isEnabled),
+      })),
+    );
 
   return {
     id: MenuItemId.plugins,
@@ -67,7 +69,13 @@ const getMicrophoneItem = async (): Promise<MenuOptions[number]> => {
   const currentDefaultDevice = await getDefaultInputDevice();
 
   let audioInputDeviceId = settings.get('audioInputDeviceId');
-  if (audioInputDeviceId !== defaultInputDeviceId && devices.every(device => device.id !== audioInputDeviceId)) {
+  // An empty list means the devices could not be listed (no permission, helper error): that says
+  // nothing about the selected one
+  if (
+    audioInputDeviceId !== defaultInputDeviceId &&
+    devices.length > 0 &&
+    devices.every(device => device.id !== audioInputDeviceId)
+  ) {
     settings.set('audioInputDeviceId', defaultInputDeviceId);
     audioInputDeviceId = defaultInputDeviceId;
   }

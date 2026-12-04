@@ -20,6 +20,9 @@ let notificationId: number | undefined;
 let isOpen = false;
 // While another application is being brought forward for "select app", losing focus is expected
 let isSelectingApp = false;
+// From the moment a recording is requested until it is over: the croppers are the recording
+// overlay then, and only the recorder closes them
+let isRecording = false;
 
 const closeAllCroppers = () => {
   screen.removeListener('display-removed', onDisplayRemoved);
@@ -32,6 +35,7 @@ const closeAllCroppers = () => {
 
   isOpen = false;
   isSelectingApp = false;
+  isRecording = false;
 
   if (notificationId === undefined) {
     return;
@@ -118,18 +122,27 @@ const onDisplayRemoved = (_: unknown, oldDisplay: Display) => {
   cropper.destroy();
   croppers.delete(id);
 
-  if (wasFocused) {
+  if (wasFocused && !isRecording) {
     const activeDisplayId = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).id;
     croppers.get(activeDisplayId)?.focus();
   }
 };
 
 const onDisplayAdded = (_: unknown, newDisplay: Display) => {
+  // A new cropper would be live (not click-through) in the middle of the recording
+  if (isRecording) {
+    return;
+  }
+
   const cropper = openCropper(newDisplay);
   cropper.showInactive();
 };
 
 const openCropperWindow = async () => {
+  if (isRecording) {
+    return;
+  }
+
   closeAllCroppers();
   if (windowManager.editor?.areAnyBlocking() || !(await ensureScreenCapturePermissions())) {
     return;
@@ -247,6 +260,8 @@ const selectApp = async (window: MacWindow) => {
 };
 
 const disableCroppers = () => {
+  isRecording = true;
+
   if (notificationId !== undefined) {
     systemPreferences.unsubscribeWorkspaceNotification(notificationId);
     notificationId = undefined;
@@ -267,11 +282,22 @@ const setRecordingCroppers = () => {
 
 const isCropperOpen = () => isOpen;
 
-app.on('before-quit', closeAllCroppers);
+// For everything but the recorder: the overlay of a recording stays
+const closeCroppers = () => {
+  if (!isRecording) {
+    closeAllCroppers();
+  }
+};
+
+// For the recorder, when the recording is over (or could not be started)
+export const closeRecordingCroppers = closeAllCroppers;
+
+// Not `before-quit`: that quit can still be canceled, which would leave a recording without its overlay
+app.on('will-quit', closeAllCroppers);
 
 windowManager.setCropper({
   open: openCropperWindow,
-  close: closeAllCroppers,
+  close: closeCroppers,
   selectApp,
   setRecording: setRecordingCroppers,
   isOpen: isCropperOpen,
