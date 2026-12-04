@@ -214,6 +214,7 @@ export type MainMethods = {
   'window.zoom': () => void;
   'window.toggleFullScreen': () => void;
   'window.getBounds': () => Rectangle;
+  'window.getCursorPosition': () => {x: number; y: number};
   'window.setBounds': (bounds: Partial<Rectangle>, animate?: boolean) => void;
   'window.setResizable': (resizable: boolean) => void;
   'window.setFullScreenable': (fullScreenable: boolean) => void;
@@ -365,6 +366,8 @@ export type RekapApi = {
     zoom: () => Promise<void>;
     toggleFullScreen: () => Promise<void>;
     getBounds: () => Promise<Rectangle>;
+    /** The pointer's position relative to the top left of the window's content. */
+    getCursorPosition: () => Promise<{x: number; y: number}>;
     setBounds: (bounds: Partial<Rectangle>, animate?: boolean) => Promise<void>;
     setResizable: (resizable: boolean) => Promise<void>;
     setFullScreenable: (fullScreenable: boolean) => Promise<void>;

@@ -9,6 +9,7 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
+  screen,
   shell,
   systemPreferences,
   type MenuItemConstructorOptions,
@@ -288,6 +289,11 @@ const handlers: Handlers = {
     window.setFullScreen(!window.isFullScreen());
   },
   'window.getBounds': ({window}) => window.getBounds(),
+  'window.getCursorPosition'({window}) {
+    const cursor = screen.getCursorScreenPoint();
+    const content = window.getContentBounds();
+    return {x: cursor.x - content.x, y: cursor.y - content.y};
+  },
   'window.setBounds'({window}, bounds, animate) {
     window.setBounds(bounds, Boolean(animate));
   },

@@ -5,6 +5,8 @@
 }
 
 .preview-hover-container {
+  /* Outside the window's drag region (`.cover-window`), so hovering the video is seen */
+  -webkit-app-region: no-drag;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -21,9 +23,11 @@
   transition: top 0.12s ease-in-out;
   display: flex;
   z-index: 10;
+  /* The window is moved by its title bar */
+  -webkit-app-region: drag;
 }
 
-.preview-hover-container:hover .title-bar {
+.title-bar-visible {
   top: 0;
 }
 

@@ -13,20 +13,20 @@
   }
 }
 
-.preview-hover-container:hover .video-controls {
+.preview-hover-container.controls-visible .video-controls {
   bottom: 0;
 }
 
-.preview-hover-container:not(:hover) .progress-bar-container {
+.preview-hover-container:not(.controls-visible) .progress-bar-container {
   bottom: 64px;
   width: 100%;
 }
 
-.preview-hover-container:not(:hover) .progress-bar-container .progress-bar {
+.preview-hover-container:not(.controls-visible) .progress-bar-container .progress-bar {
   border-radius: 0;
 }
 
-.preview-hover-container:not(:hover) .progress-bar-container .slider {
+.preview-hover-container:not(.controls-visible) .progress-bar-container .slider {
   display: none;
 }
 

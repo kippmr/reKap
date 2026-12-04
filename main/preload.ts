@@ -233,6 +233,7 @@ const api: RekapApi = {
     zoom: async () => invoke('window.zoom'),
     toggleFullScreen: async () => invoke('window.toggleFullScreen'),
     getBounds: async () => invoke('window.getBounds'),
+    getCursorPosition: async () => invoke('window.getCursorPosition'),
     setBounds: async (bounds, animate) => invoke('window.setBounds', bounds, animate),
     setResizable: async resizable => invoke('window.setResizable', resizable),
     setFullScreenable: async fullScreenable => invoke('window.setFullScreenable', fullScreenable),
