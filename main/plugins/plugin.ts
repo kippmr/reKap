@@ -6,6 +6,7 @@ import {app, shell} from 'electron';
 import Store from 'electron-store';
 import semver from 'semver';
 
+import {KAP_PLUGIN_API_VERSION} from '../common/constants';
 import {showError} from '../utils/errors';
 import {windowManager} from '../windows/manager';
 import PluginConfig from './config';
@@ -90,7 +91,7 @@ class BasePlugin {
   }
 
   get isCompatible() {
-    return semver.satisfies(app.getVersion(), this.kapVersion ?? '*');
+    return semver.satisfies(KAP_PLUGIN_API_VERSION, this.kapVersion ?? '*');
   }
 
   get repoUrl() {

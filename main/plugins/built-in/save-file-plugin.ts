@@ -51,10 +51,10 @@ const filterMap = new Map([
 let lastSavedDirectory: string;
 
 export const askForTargetFilePath = async (window: BrowserWindow | undefined, format: Format, fileName: string) => {
-  const kapturesDir = settings.get('kapturesDir');
-  await fs.promises.mkdir(kapturesDir, {recursive: true});
+  const rekapturesDir = settings.get('rekapturesDir');
+  await fs.promises.mkdir(rekapturesDir, {recursive: true});
 
-  const defaultPath = path.join(lastSavedDirectory ?? kapturesDir, fileName);
+  const defaultPath = path.join(lastSavedDirectory ?? rekapturesDir, fileName);
 
   const filters = filterMap.get(format);
 

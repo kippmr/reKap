@@ -32,7 +32,7 @@ const getAppsForExtension = async (extension: string): Promise<App[]> => {
   const result = await runJson<{apps: HelperApp[]}>(['open-with', '--extension', extension, '--icon-size', '32']);
 
   return result.apps
-    .filter(app => !['Kap', 'Kap Beta'].includes(app.name))
+    .filter(app => !['reKap', 'reKap Beta'].includes(app.name))
     .map(({url, isDefault, name, icon}) => ({
       url,
       isDefault,
