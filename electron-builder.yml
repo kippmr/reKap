@@ -38,6 +38,8 @@ extraResources:
   - LICENSE
   - THIRD-PARTY-NOTICES.md
 
+afterSign: scripts/sign-local.mjs
+
 # No native Node addons are left, nothing to rebuild.
 npmRebuild: false
 
@@ -53,6 +55,10 @@ mac:
   minimumSystemVersion: '27.0'
   darkModeSupport: true
   hardenedRuntime: true
+  # Ad hoc signature: there is no Developer ID certificate yet. Unsigned, the bundle has no identity
+  # of its own (`Electron`), and macOS cannot attach the Screen Recording permission to reKap.
+  # scripts/sign-local.mjs then signs again with a self-signed certificate if the keychain has one.
+  identity: '-'
   entitlements: ./build/entitlements.mac.inherit.plist
   entitlementsInherit: ./build/entitlements.mac.inherit.plist
   extendInfo:
