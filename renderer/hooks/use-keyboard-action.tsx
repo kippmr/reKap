@@ -18,21 +18,47 @@ export const useKeyboardAction = (
       }
     };
 
-    document.addEventListener('keyup', handler);
     if (isArgumentFilter) {
+      document.addEventListener('keyup', handler);
       document.addEventListener('keydown', handler);
       document.addEventListener('keypress', handler);
+
+      return () => {
+        document.removeEventListener('keyup', handler);
+        document.removeEventListener('keypress', handler);
+        document.removeEventListener('keydown', handler);
+      };
     }
 
-    return () => {
-      document.removeEventListener('keyup', handler);
+    // A key acts when it is released, but only if it was pressed in this page: a key that closes
+    // a native dialog (Escape) is pressed there and released here, which would run the action again
+    let isPressed = false;
 
-      if (!isArgumentFilter) {
-        return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (filter(event.key, event.type)) {
+        isPressed = true;
       }
+    };
 
-      document.removeEventListener('keypress', handler);
-      document.removeEventListener('keydown', handler);
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (isPressed && filter(event.key, event.type)) {
+        isPressed = false;
+        action();
+      }
+    };
+
+    const reset = () => {
+      isPressed = false;
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', reset);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', reset);
     };
   }, [...dependencies, filter, action]);
 };

@@ -32,7 +32,11 @@ const Slider = (props: Props) => {
     const value = Number.parseInt(currentTarget.value, 10);
 
     if (value && value >= props.min && value <= props.max) {
-      props.onChange(value);
+      // Leaving the field without a new value is not a change (a change is remembered by the editor)
+      if (value !== props.value) {
+        props.onChange(value);
+      }
+
       setValueText(value.toString());
     } else if (value) {
       const newValue = Math.min(Math.max(value, props.min), props.max);

@@ -82,7 +82,14 @@ const useVideoTime = () => {
     onLoadedMetadata() {
       const video = videoRef.current;
 
-      if (!(video && range.current.duration === 0)) {
+      if (!video) {
+        return;
+      }
+
+      if (range.current.duration !== 0) {
+        // A new element for a video that was already trimmed (back from the conversion view):
+        // it starts at 0, which can be before the trimmed part
+        stable.updateTime(range.current.startTime);
         return;
       }
 

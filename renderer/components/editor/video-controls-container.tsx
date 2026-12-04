@@ -67,6 +67,8 @@ const useVideoControls = () => {
       return;
     }
 
+    // A new element (back from the conversion view) starts unmuted, whatever was chosen before
+    video.muted = isMuted;
     setIsPaused(video.paused);
 
     if (video.paused) {

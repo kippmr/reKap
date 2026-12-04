@@ -7,16 +7,16 @@ const DEFAULT_EDITOR_WIDTH = 768;
 const DEFAULT_EDITOR_HEIGHT = 480;
 
 export const useEditorWindowSizeEffect = (isConversionWindowState: boolean) => {
-  const previousWindowSizeRef = useRef<{width: number; height: number} | undefined>(undefined);
+  const previousWindowSizeRef = useRef({width: DEFAULT_EDITOR_WIDTH, height: DEFAULT_EDITOR_HEIGHT});
+  const appliedStateRef = useRef(isConversionWindowState);
 
   useEffect(() => {
-    if (!previousWindowSizeRef.current) {
-      previousWindowSizeRef.current = {
-        width: DEFAULT_EDITOR_WIDTH,
-        height: DEFAULT_EDITOR_HEIGHT,
-      };
+    // Only when the state changes: not on mount, and not when strict mode runs the effect again
+    if (appliedStateRef.current === isConversionWindowState) {
       return;
     }
+
+    appliedStateRef.current = isConversionWindowState;
 
     const previousSize = previousWindowSizeRef.current;
     const rekapWindow = globalThis.rekap.window;

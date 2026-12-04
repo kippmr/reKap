@@ -44,10 +44,13 @@ const useOptions = () => {
     return debounce(updateFpsUsage, 1000);
   }, [updateFpsUsage]);
 
-  const updateFps = (newFps: number, formatName = format) => {
+  // The user picked a frame rate: it is remembered for the format. The default of a format (the
+  // remembered rate, at most the rate of this recording) is not, or a 30 FPS recording would
+  // lower what is remembered for the next 60 FPS one.
+  const updateFps = (newFps: number) => {
     setFps(newFps);
-    if (formatName) {
-      debouncedUpdateFpsUsage?.({format: formatName, fps: newFps});
+    if (format) {
+      debouncedUpdateFpsUsage?.({format, fps: newFps});
     }
   };
 
@@ -84,7 +87,7 @@ const useOptions = () => {
         app: selectedSharePlugin.apps ? sharePlugin?.app : undefined,
       },
     );
-    updateFps(Math.min(originalFps, fpsHistory[formatName]), formatName);
+    setFps(Math.min(originalFps, fpsHistory[formatName]));
   };
 
   useEffect(() => {
@@ -111,7 +114,7 @@ const useOptions = () => {
       },
     );
 
-    updateFps(Math.min(originalFps, fpsHistory[formatName]), formatName);
+    setFps(Math.min(originalFps, fpsHistory[formatName]));
   }, [isLoading]);
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import type {CreateExportOptions} from 'common/types';
-import {createContext, type PropsWithChildren, useContext, useMemo, useState} from 'react';
+import {createContext, type PropsWithChildren, useContext, useMemo, useRef, useState} from 'react';
 
 type ConversionIdContextValue = {
   conversionId: string | undefined;
@@ -17,17 +17,33 @@ let savedConversionId: string | undefined;
 
 export const ConversionIdContextProvider = (props: PropsWithChildren) => {
   const [conversionId, setConversionId] = useState<string>();
+  const isStarting = useRef(false);
 
   const value = useMemo(
     () => ({
       conversionId,
       setConversionId(id: string) {
         savedConversionId ||= id;
-        setConversionId(id || savedConversionId);
+        const newId = id || savedConversionId;
+        isStarting.current = Boolean(newId);
+        setConversionId(newId);
       },
       async startConversion(options: CreateExportOptions) {
-        const id = await globalThis.rekap.exports.create(options);
-        setConversionId(id);
+        // The Convert button stays clickable until the conversion view has faded in: one export per conversion
+        if (isStarting.current) {
+          return;
+        }
+
+        isStarting.current = true;
+        let id: string | undefined;
+
+        try {
+          id = await globalThis.rekap.exports.create(options);
+          setConversionId(id);
+        } finally {
+          // Stays set while a conversion is shown: going back to the editor clears it (`setConversionId`)
+          isStarting.current = Boolean(id);
+        }
       },
     }),
     [conversionId],
