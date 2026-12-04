@@ -10,6 +10,4 @@
   height: 48px;
   max-height: 48px;
   flex-shrink: 0;
-  /* The editor window is draggable by its background (`.cover-window`); the controls are not */
-  -webkit-app-region: no-drag;
 }

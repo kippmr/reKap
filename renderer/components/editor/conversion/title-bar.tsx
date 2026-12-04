@@ -67,13 +67,13 @@ const TitleBar = ({
     <div className={styles.titleBar}>
       <div className={styles.left}>
         <TrafficLights shouldClose={shouldClose} />
-        <div className={styles.icon} onClick={cancel}>
+        <div role="button" className={styles.icon} onClick={cancel}>
           <BackPlainIcon fill="white" hoverFill="white" size="100%" />
         </div>
       </div>
       <div className={styles.right}>
         {canRetry && (
-          <div className={styles.button} onClick={retry}>
+          <div role="button" className={styles.button} onClick={retry}>
             Retry
           </div>
         )}

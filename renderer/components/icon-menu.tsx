@@ -44,7 +44,12 @@ const IconMenu: FunctionComponent<IconMenuProps> = props => {
   };
 
   return (
-    <div ref={container} className={clsx(styles.iconMenu, {[styles.fillParent]: fillParent})} onClick={openMenu}>
+    <div
+      ref={container}
+      role="button"
+      className={clsx(styles.iconMenu, {[styles.fillParent]: fillParent})}
+      onClick={openMenu}
+    >
       <Icon {...iconProps} />
     </div>
   );

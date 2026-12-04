@@ -12,7 +12,6 @@
   background-color: #ddd;
   margin-right: 8px;
   position: relative;
-  -webkit-app-region: no-drag;
 }
 
 .traffic-light line,
