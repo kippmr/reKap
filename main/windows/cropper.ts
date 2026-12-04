@@ -187,6 +187,9 @@ const openCropperWindow = async () => {
     cropper.showInactive();
   }
 
+  // reKap is a menu bar app and is usually not the active application: focusing a window of an
+  // inactive application does not give it the keyboard, so Escape would not reach the overlay.
+  app.focus({steal: true});
   croppers.get(activeDisplayId)?.focus();
 
   notificationId = systemPreferences.subscribeWorkspaceNotification(
