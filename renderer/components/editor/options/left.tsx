@@ -1,3 +1,4 @@
+import {Format} from 'common/types';
 import {useState, useEffect, useMemo, type SyntheticEvent} from 'react';
 
 import {evaluateMath} from '../../../utils/evaluate-math';
@@ -13,7 +14,7 @@ import styles from './left.module.css';
 const percentValues = [100, 75, 50, 33, 25, 20, 10];
 
 const LeftOptions = () => {
-  const {width = 0, height = 0, setDimensions, fps, updateFps, originalFps} = OptionsContainer.useContainer();
+  const {width = 0, height = 0, setDimensions, fps, updateFps, originalFps, format} = OptionsContainer.useContainer();
   const metadata = VideoMetadataContainer.useContainer();
 
   const [widthValue, setWidthValue] = useState<string>();
@@ -141,6 +142,9 @@ const LeftOptions = () => {
     setHeightValue(updates.height.toString());
   };
 
+  // Same limit as `maxGifFps` in main/converters/utils.ts: a GIF cannot play faster than 50 FPS
+  const maxFps = format === Format.gif ? Math.min(originalFps, 50) : originalFps;
+
   const percentLabel = `${Math.round((width / metadata.width) * 100)}%`;
 
   return (
@@ -171,7 +175,7 @@ const LeftOptions = () => {
       </div>
       <div className={styles.label}>FPS</div>
       <div className={styles.fps}>
-        <Slider value={fps ?? originalFps} min={5} max={originalFps} onChange={updateFps} />
+        <Slider value={Math.min(fps ?? maxFps, maxFps)} min={5} max={maxFps} onChange={updateFps} />
       </div>
     </div>
   );

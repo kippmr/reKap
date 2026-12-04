@@ -21,6 +21,14 @@ export type ConvertOptions = {
   disableStreamCopy?: boolean;
 };
 
+// A GIF frame lasts a whole number of hundredths of a second. Above 50 FPS some frames get a delay
+// of 0.01 s, which browsers play as 0.1 s: the GIF ends up slower, not smoother.
+export const maxGifFps = 50;
+
+// The container of intermediate files (edit plugins). Our ffmpeg build only has the MOV/MP4,
+// Matroska and WebM muxers, so the extension of the input (`.m4v`) cannot always be reused.
+export const getIntermediateExtension = (inputPath: string) => (/\.mov$/i.test(inputPath) ? 'mov' : 'mp4');
+
 export const makeEven = (number: number) => 2 * Math.round(number / 2);
 
 export const areDimensionsEven = ({width, height}: {width: number; height: number}) =>
@@ -50,9 +58,11 @@ export const extractProgressFromStderr = (stderr: string, conversionStartTime: n
 
   // A chunk can contain multiple status lines, the last one is the most recent
   const speed = Number.parseFloat(lastMatch(/speed=\s*(-?\d+(?:,\d+)*(?:\.\d+)?(?:e[+-]?\d+)?)/g, data) ?? '0');
-  const processedMs = parseTimestampMs(lastMatch(/time=\s*(\d+:\d\d:\d\d(?:\.\d+)?)/g, data) ?? '0');
+  const time = lastMatch(/time=\s*(\d+:\d\d:\d\d(?:\.\d+)?)/g, data);
 
-  if (speed > 0 && durationMs > 0) {
+  // Without a time (`time=N/A`, or not a status line) there is nothing to report: not 0%
+  if (time !== undefined && speed > 0 && durationMs > 0) {
+    const processedMs = parseTimestampMs(time);
     const progress = processedMs / durationMs;
 
     // Wait 2 seconds in the conversion for speed to be stable

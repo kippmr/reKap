@@ -40,7 +40,11 @@ export default class Export extends EventEmitter<ExportEvents> {
     return [...this.exportsMap.values()];
   }
 
+  private static nextSequence = 0;
+
   readonly createdAt: number = Date.now();
+  // Two exports can be created in the same millisecond
+  private readonly sequence = Export.nextSequence++;
   conversion?: Conversion;
   status: ExportStatus = ExportStatus.inProgress;
 
@@ -97,7 +101,7 @@ export default class Export extends EventEmitter<ExportEvents> {
   }
 
   get id() {
-    return this.createdAt.toString();
+    return `${this.createdAt}-${this.sequence}`;
   }
 
   get canPreviewExport() {
@@ -137,10 +141,30 @@ export default class Export extends EventEmitter<ExportEvents> {
 
     const format = fileType ?? this.format;
 
-    this.conversion = Conversion.getOrCreate(this.video, format, this.conversionOptions);
-    this.setupConversionListeners();
+    const conversion = Conversion.getOrCreate(this.video, format, this.conversionOptions);
+    // The run (start, retry) this call belongs to
+    const signal = this.abortController?.signal;
+    this.conversion = conversion;
 
-    return this.conversion.filePath();
+    conversion.on('cancel', this.cancel);
+    conversion.on('progress', this.onProgress);
+
+    try {
+      const filePath = await conversion.filePath(signal);
+      // The file size and the output actions are available from here on
+      this.emit('updated', this.data);
+      return filePath;
+    } catch (error) {
+      // Reported here as well: a plugin can swallow the error
+      if (!signal?.aborted && !isCancelError(error)) {
+        this.captureError(error as Error, true);
+      }
+
+      throw error;
+    } finally {
+      conversion.off('cancel', this.cancel);
+      conversion.off('progress', this.onProgress);
+    }
   };
 
   start = async () => {
@@ -152,19 +176,24 @@ export default class Export extends EventEmitter<ExportEvents> {
     this.text = 'Loading…';
     this.context.isCanceled = false;
 
-    try {
-      const action: ServiceActionResult = this.options.service.action(this.context);
+    // Set once the action has returned
+    let cancelAction: (() => void) | undefined;
+    const onAbort = () => {
+      cancelAction?.();
+    };
 
-      signal.addEventListener(
-        'abort',
-        () => {
-          // Share services can return a cancelable promise
-          if (typeof action.cancel === 'function') {
-            action.cancel();
-          }
-        },
-        {once: true},
-      );
+    signal.addEventListener('abort', onAbort, {once: true});
+
+    try {
+      // An action that is not async can return nothing at all
+      const action = this.options.service.action(this.context) as ServiceActionResult | undefined;
+
+      cancelAction = () => {
+        // Share services can return a cancelable promise
+        if (typeof action?.cancel === 'function') {
+          action.cancel();
+        }
+      };
 
       await action;
 
@@ -180,6 +209,8 @@ export default class Export extends EventEmitter<ExportEvents> {
       if (!signal.aborted) {
         this.captureError(error as Error);
       }
+    } finally {
+      signal.removeEventListener('abort', onAbort);
     }
   };
 
@@ -194,11 +225,17 @@ export default class Export extends EventEmitter<ExportEvents> {
   };
 
   cancel = () => {
+    if (this.status !== ExportStatus.inProgress) {
+      return;
+    }
+
     this.status = ExportStatus.canceled;
     this.text = 'Export canceled';
     this.context.isCanceled = true;
+    // Stops waiting for the conversion, which is canceled unless another export is waiting for it too
     this.abortController?.abort();
-    this.conversion?.cancel();
+    // An upload must not complete (and copy a link, notify) after the export was canceled
+    this.context.cancelRequests();
     this.emit('updated', this.data);
   };
 
@@ -225,23 +262,6 @@ export default class Export extends EventEmitter<ExportEvents> {
     }
 
     this.emit('updated', this.data);
-  };
-
-  private readonly captureConversionError = (error: Error) => this.captureError(error, true);
-
-  private readonly setupConversionListeners = () => {
-    this.conversion?.once('file-size', () => this.emit('updated', this.data));
-
-    this.conversion?.on('cancel', this.cancel);
-    this.conversion?.on('progress', this.onProgress);
-    this.conversion?.on('error', this.captureConversionError);
-    this.conversion?.on('completed', this.cleanConversionListeners);
-  };
-
-  private readonly cleanConversionListeners = () => {
-    this.conversion?.removeListener('cancel', this.cancel);
-    this.conversion?.removeListener('progress', this.onProgress);
-    this.conversion?.removeListener('error', this.captureConversionError);
   };
 }
 
@@ -308,26 +328,27 @@ export const createExport = async (
   return newExport.id;
 };
 
-export const setUpExportsListeners = () => {
-  app.on('before-quit', event => {
-    if (Export.all.every(exp => exp.status !== ExportStatus.inProgress)) {
-      return;
-    }
+/**
+Asked by the `before-quit` handler in index.ts, which owns the decision to quit.
 
-    windowManager.exports?.open();
-    app.focus({steal: true});
+@returns Whether the app may quit: nothing is being exported, or the user chose to cancel the exports.
+*/
+export const confirmQuitWhileExporting = () => {
+  if (Export.all.every(exp => exp.status !== ExportStatus.inProgress)) {
+    return true;
+  }
 
-    const buttonIndex = dialog.showMessageBoxSync({
-      type: 'question',
-      buttons: ['Continue', 'Quit'],
-      defaultId: 0,
-      cancelId: 1,
-      message: 'Do you want to continue exporting?',
-      detail: 'reKap is currently exporting files. If you quit, the export task will be canceled.',
-    });
+  windowManager.exports?.open();
+  app.focus({steal: true});
 
-    if (buttonIndex === 0) {
-      event.preventDefault();
-    }
+  const buttonIndex = dialog.showMessageBoxSync({
+    type: 'question',
+    buttons: ['Continue', 'Quit'],
+    defaultId: 0,
+    cancelId: 1,
+    message: 'Do you want to continue exporting?',
+    detail: 'reKap is currently exporting files. If you quit, the export task will be canceled.',
   });
+
+  return buttonIndex !== 0;
 };

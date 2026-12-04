@@ -1,5 +1,3 @@
-import path from 'node:path';
-
 import {execa} from 'execa';
 
 import {settings} from '../common/settings';
@@ -7,7 +5,7 @@ import {assertBundledBinary} from '../utils/bundled-binary';
 import {cancelReason, throwIfCanceled} from '../utils/cancelable';
 import ffmpegPath, {gifsiclePath} from '../utils/ffmpeg-path';
 import {temporaryFile} from '../utils/temp';
-import {conditionalArgs as conditionalArguments, extractProgressFromStderr} from './utils';
+import {conditionalArgs as conditionalArguments, extractProgressFromStderr, getIntermediateExtension} from './utils';
 
 export type ProcessOptions = {
   startTime?: number;
@@ -47,11 +45,23 @@ const createProcess =
     const durationMs = (endTime - startTime) * 1000;
 
     let stderr = '';
+    // A status line can arrive in more than one chunk: only complete lines are parsed
+    let pending = '';
     runner.stderr.setEncoding('utf8');
     runner.stderr.on('data', (data: string) => {
       stderr = (stderr + data).slice(-maxStderrLength);
 
-      const progressData = extractProgressFromStderr(data, conversionStartTime, durationMs);
+      pending += data;
+      const lineEnd = Math.max(pending.lastIndexOf('\r'), pending.lastIndexOf('\n'));
+
+      if (lineEnd === -1) {
+        return;
+      }
+
+      const lines = pending.slice(0, lineEnd);
+      pending = pending.slice(lineEnd + 1);
+
+      const progressData = extractProgressFromStderr(lines, conversionStartTime, durationMs);
 
       if (progressData) {
         onProgress?.(progressData.progress, progressData.estimate);
@@ -93,7 +103,7 @@ export const compress = async (outputPath: string, options: ProcessOptions, argu
 };
 
 export const mute = async (inputPath: string, signal?: AbortSignal) => {
-  const mutedPath = temporaryFile({extension: path.extname(inputPath).slice(1)});
+  const mutedPath = temporaryFile({extension: getIntermediateExtension(inputPath)});
 
   return convert(mutedPath, {signal}, ['-y', '-i', inputPath, '-an', '-c:v', 'copy', mutedPath]);
 };

@@ -9,8 +9,32 @@ export type VideoInfo = {
   height?: number;
   // Average frame rate
   fps?: number;
+  // The highest frame rate of the stream (ffmpeg's `tbr`): above `fps` when the frame rate is variable
+  maxFps?: number;
+  audioChannels?: number;
   // Duration in seconds
   duration?: number;
+};
+
+// `Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 126 kb/s`
+const parseAudioChannels = (audioStream: string) => {
+  const layout = /\d+ Hz, ([^,]+)/.exec(audioStream)?.[1]?.trim();
+
+  if (!layout) {
+    return undefined;
+  }
+
+  if (layout === 'mono') {
+    return 1;
+  }
+
+  if (layout === 'stereo') {
+    return 2;
+  }
+
+  // `5.1(side)`, `7.1`, `6 channels`
+  const [, main, lfe] = /^(\d+)(?:\.(\d))?/.exec(layout) ?? [];
+  return main ? Number(main) + Number(lfe ?? 0) : undefined;
 };
 
 const toNumber = (value?: string) => {
@@ -23,13 +47,17 @@ export const parseVideoInfo = (stderr: string): VideoInfo => {
   const audioStream = /Stream #.*: Audio: .*/.exec(stderr)?.[0] ?? '';
   const size = /, (\d{2,})x(\d{2,})[\s,]/.exec(videoStream);
   const duration = /Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)/.exec(stderr);
+  const fps = toNumber(/([\d.]+) fps/.exec(videoStream)?.[1]);
+  const tbr = toNumber(/([\d.]+) tbr/.exec(videoStream)?.[1]);
 
   return {
     videoCodec: /Video: (\w+)/.exec(videoStream)?.[1],
     audioCodec: /Audio: (\w+)/.exec(audioStream)?.[1],
     width: toNumber(size?.[1]),
     height: toNumber(size?.[2]),
-    fps: toNumber(/([\d.]+) fps/.exec(videoStream)?.[1]) ?? toNumber(/([\d.]+) tbr/.exec(videoStream)?.[1]),
+    fps: fps ?? tbr,
+    maxFps: fps !== undefined && tbr !== undefined ? Math.max(fps, tbr) : (tbr ?? fps),
+    audioChannels: parseAudioChannels(audioStream),
     duration: duration ? Number(duration[1]) * 60 * 60 + Number(duration[2]) * 60 + Number(duration[3]) : undefined,
   };
 };

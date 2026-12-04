@@ -7,7 +7,7 @@ import {throwIfCanceled} from '../utils/cancelable';
 import {temporaryFile} from '../utils/temp';
 import {probe, type VideoInfo} from './probe';
 import {compress, convert} from './process';
-import {areDimensionsEven, type ConvertOptions, formatSeconds, makeEven} from './utils';
+import {areDimensionsEven, type ConvertOptions, formatSeconds, makeEven, maxGifFps} from './utils';
 
 // Notes on the choices in this file. Everything was measured with our own arm64 ffmpeg build
 // (scripts/build-ffmpeg.sh: ffmpeg 9.1, x264 core 165, x265 4.2, libvpx 1.17.0, SVT-AV1 4.3.0) on an
@@ -63,8 +63,10 @@ const encoders = {
     '4',
     '-row-mt',
     '1',
+    // Tiles are encoded independently of each other, which costs 4-42% in size on screen recordings
+    // (most at 4K) for no gain in speed: `-row-mt` already uses all the threads
     '-tile-columns',
-    '3', // Log2, libvpx lowers it when the video is not wide enough
+    '0',
     '-threads',
     // libvpx warns above 16 threads, and does not use them (the output is identical)
     Math.min(cpuCount, 16).toString(),
@@ -174,17 +176,29 @@ const getPlan = (
 
 type Plan = ReturnType<typeof getPlan>;
 
-const getAudioArguments = (options: ConvertOptions, info: VideoInfo, codec: 'aac' | 'opus') => {
+// A copied audio stream can only be cut on a packet, and with `-ss` ffmpeg keeps every packet from
+// the video keyframe before the start (seconds of audio), hidden behind an edit list. What the user
+// trimmed off must not be in the exported file, so the audio is only copied when the start is kept.
+const canCopyAudio = (plan: Plan) => plan.startTime < 0.001;
+
+// Screen recordings are mostly static, so at the libopus defaults (64k mono, 96k stereo) the audio
+// is several times bigger than the VP9/AV1 video next to it. These are
+// the top of the range Opus recommends for full-band speech (mono) and the bottom of the one for
+// stereo music. With more channels, libopus picks the bitrate.
+const getOpusBitrate = (channels?: number) =>
+  channels === 1 ? ['-b:a', '48k'] : channels === 2 ? ['-b:a', '64k'] : [];
+
+const getAudioArguments = (options: ConvertOptions, info: VideoInfo, plan: Plan, codec: 'aac' | 'opus') => {
   if (options.shouldMute) {
     return ['-an'];
   }
 
   // No need to lose quality (and time) re-encoding the audio when it already has the right codec
-  if (info.audioCodec === codec) {
+  if (info.audioCodec === codec && canCopyAudio(plan)) {
     return ['-c:a', 'copy'];
   }
 
-  return codec === 'aac' ? ['-c:a', 'aac_at'] : ['-c:a', 'libopus', '-b:a', '128k'];
+  return codec === 'aac' ? ['-c:a', 'aac_at'] : ['-c:a', 'libopus', ...getOpusBitrate(info.audioChannels)];
 };
 
 const isCloseTo = (a: number | undefined, b: number, tolerance: number) =>
@@ -193,7 +207,8 @@ const isCloseTo = (a: number | undefined, b: number, tolerance: number) =>
 // Copies the video stream into the output without re-encoding it. This takes a fraction of a second
 // whatever the length of the recording, and is lossless.
 //
-// It is only possible when the output is the same codec, size and frame rate as the input, and when
+// It is only possible when the output is the same codec, size and frame rate as the input (its
+// highest frame rate: a recording with a variable frame rate has bursts above its average), and when
 // the start is not trimmed: a stream can only be cut on a keyframe, so ffmpeg would keep everything
 // from the previous keyframe and hide it with an edit list. Frames the user trimmed off would still
 // be in the exported file, which is not acceptable for a screen recorder.
@@ -207,8 +222,8 @@ const tryStreamCopy = async (
   const canStreamCopy =
     !options.disableStreamCopy &&
     info.videoCodec === codec &&
-    info.fps !== undefined &&
-    options.fps >= Math.round(info.fps) &&
+    info.maxFps !== undefined &&
+    options.fps >= Math.round(info.maxFps) &&
     !plan.needsScale &&
     plan.startTime < 0.001;
 
@@ -296,7 +311,7 @@ const convertToMp4 = async (options: ConvertOptions, signal: AbortSignal) => {
   const runner = createRunner(signal);
   const info = await probe(options.inputPath);
   const plan = getPlan(options, info, {evenDimensions: true, scaleFlags: 'bicubic'});
-  const audioArguments = getAudioArguments(options, info, 'aac');
+  const audioArguments = getAudioArguments(options, info, plan, 'aac');
 
   return (await tryStreamCopy(runner, options, info, plan, {codec: 'h264', audioArgs: audioArguments}))
     ? options.outputPath
@@ -311,7 +326,7 @@ const convertToHevc = async (options: ConvertOptions, signal: AbortSignal) => {
   const runner = createRunner(signal);
   const info = await probe(options.inputPath);
   const plan = getPlan(options, info, {evenDimensions: true, scaleFlags: 'bicubic'});
-  const audioArguments = getAudioArguments(options, info, 'aac');
+  const audioArguments = getAudioArguments(options, info, plan, 'aac');
 
   return (await tryStreamCopy(runner, options, info, plan, {
     codec: 'hevc',
@@ -333,7 +348,7 @@ const convertToAv1 = async (options: ConvertOptions, signal: AbortSignal) => {
 
   return convertVideo(runner, options, plan, {
     encoders: av1Encoders,
-    audioArgs: getAudioArguments(options, info, 'opus'),
+    audioArgs: getAudioArguments(options, info, plan, 'opus'),
     outputArgs: mp4OutputArguments,
   });
 };
@@ -345,7 +360,7 @@ const convertToWebm = async (options: ConvertOptions, signal: AbortSignal) => {
 
   return convertVideo(runner, options, plan, {
     encoders: [encoders.vp9],
-    audioArgs: getAudioArguments(options, info, 'opus'),
+    audioArgs: getAudioArguments(options, info, plan, 'opus'),
   });
 };
 
@@ -399,7 +414,8 @@ const paletteUse = 'paletteuse=dither=sierra2_4a:diff_mode=rectangle';
 // the palette is ready. Above this, the palette is generated in a separate pass instead.
 const maxGifBufferSize = Math.min(os.totalmem() / 8, 2 * 1024 * 1024 * 1024);
 
-const convertToGif = async (options: ConvertOptions, signal: AbortSignal) => {
+const convertToGif = async (requestedOptions: ConvertOptions, signal: AbortSignal) => {
+  const options = {...requestedOptions, fps: Math.min(requestedOptions.fps, maxGifFps)};
   const runner = createRunner(signal);
   const info = await probe(options.inputPath);
   const plan = getPlan(options, info, {evenDimensions: false, scaleFlags: 'lanczos'});
@@ -511,10 +527,11 @@ export const crop = async (options: ConvertOptions, signal: AbortSignal) => {
     ...options,
     shouldCrop: true,
     disableStreamCopy: false,
-    fps: Math.ceil(info.fps ?? options.fps),
+    fps: Math.ceil(info.maxFps ?? options.fps),
   };
   const plan = getPlan(cropOptions, info, {evenDimensions: true, scaleFlags: 'bicubic'});
-  const audioArguments = ['-c:a', 'copy'];
+  // When it cannot be copied, the audio is encoded once more at a bitrate where that is not audible
+  const audioArguments = canCopyAudio(plan) ? ['-c:a', 'copy'] : ['-c:a', 'aac_at', '-b:a', '256k'];
 
   if (!plan.needsScale && !plan.trimsEnd && plan.startTime < 0.001) {
     return options.inputPath;

@@ -16,7 +16,8 @@ const action = async (context: ShareServiceContext & {targetFilePath: string}) =
   }
 
   // Copy the file, so we can still use the temporary source for future exports
-  // The temporary file will be cleaned up on app exit, or automatic system cleanup
+  // It stays in the temporary folder (other apps can have it open: Open With, drag and drop) until
+  // the system cleans that folder up. A conversion whose file is gone is simply done again.
   await fs.promises.copyFile(temporaryFilePath, context.targetFilePath, fs.constants.COPYFILE_FICLONE);
 
   const notification = new Notification({

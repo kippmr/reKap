@@ -5,9 +5,10 @@ import {
   type EditorOptionsRemoteState,
   type ExportOptions,
   type ExportOptionsPlugin,
-  type Format,
+  Format,
   type RemoteStateHandler,
 } from '../common/types';
+import {maxGifFps} from '../converters/utils';
 import {plugins} from '../plugins';
 import {apps, openWithEvents} from '../plugins/built-in/open-with-plugin';
 import {prettifyFormat} from '../utils/formats';
@@ -45,7 +46,7 @@ const fpsUsageHistory = new Store<Record<Format, number>>({
     gif: {
       type: 'number',
       minimum: 0,
-      default: 60,
+      default: maxGifFps,
     },
     av1: {
       type: 'number',
@@ -60,10 +61,13 @@ const fpsUsageHistory = new Store<Record<Format, number>>({
   },
 });
 
+// A value stored before GIFs were limited can be higher than what the converter does
+const getFpsHistory = () => ({...fpsUsageHistory.store, gif: Math.min(fpsUsageHistory.get('gif'), maxGifFps)});
+
 const getEditOptions = () =>
   plugins.editPlugins.flatMap(plugin =>
     plugin.editServices
-      .filter(service => plugin.config.validServices.includes(service.title))
+      .filter(service => plugin.isCompatible && plugin.config.validServices.includes(service.title))
       .map(service => ({
         title: service.title,
         pluginName: plugin.name,
@@ -120,7 +124,7 @@ const editorOptionsRemoteState: RemoteStateHandler<EditorOptionsRemoteState> = s
   const state: ExportOptions = {
     formats: getExportOptions(),
     editServices: getEditOptions(),
-    fpsHistory: fpsUsageHistory.store,
+    fpsHistory: getFpsHistory(),
   };
 
   const updatePlugins = () => {
@@ -147,8 +151,8 @@ const editorOptionsRemoteState: RemoteStateHandler<EditorOptionsRemoteState> = s
       sendUpdate(state);
     },
     updateFpsUsage(_: string, {format, fps}: {format: Format; fps: number}) {
-      fpsUsageHistory.set(format, fps);
-      state.fpsHistory = fpsUsageHistory.store;
+      fpsUsageHistory.set(format, format === Format.gif ? Math.min(fps, maxGifFps) : fps);
+      state.fpsHistory = getFpsHistory();
       sendUpdate(state);
     },
   };

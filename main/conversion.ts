@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import {app} from 'electron';
 import prettyBytes from 'pretty-bytes';
 
+import {settings} from './common/settings';
 import {type ConversionOptions, Format} from './common/types';
 import {convertTo} from './converters';
-import {type CancelablePromise, isCancelError} from './utils/cancelable';
+import {plugins} from './plugins';
+import {type CancelablePromise, cancelReason, throwIfCanceled} from './utils/cancelable';
 import {copyFilesToClipboard} from './utils/clipboard';
 import {showError} from './utils/errors';
 import {notify} from './utils/notifications';
@@ -16,10 +18,8 @@ import {type Video} from './video';
 
 type ConversionEvents = {
   progress: [text: string, percentage: number];
-  error: [error: Error];
+  // An edit plugin canceled the conversion (`context.cancel()`)
   cancel: [];
-  completed: [];
-  'file-size': [size: string];
 };
 
 // JSON with the keys of every object sorted, so equal values always give the same string
@@ -30,10 +30,20 @@ const stableStringify = (value: unknown) =>
       : item,
   );
 
-// Identifies a conversion while the app is running, it is never persisted
+// The settings that change the converted file, on top of the conversion options
+const getOutputSettings = (format: Format, options: ConversionOptions) => ({
+  loop: [Format.gif, Format.apng].includes(format) ? settings.get('loopExports') : undefined,
+  lossy: format === Format.gif ? settings.get('lossyCompression', false) : undefined,
+  editConfig: options.editService
+    ? (plugins.editPlugins.find(plugin => plugin.name === options.editService?.pluginName)?.config?.store as unknown)
+    : undefined,
+});
+
+// Identifies a conversion while the app is running, it is never persisted. Two exports only share
+// a conversion when they would get the exact same file.
 const getConversionId = (video: Video, format: Format, options: ConversionOptions) =>
   createHash('sha1')
-    .update(stableStringify({filePath: video.filePath, format, options}))
+    .update(stableStringify({filePath: video.filePath, format, options, settings: getOutputSettings(format, options)}))
     .digest('hex');
 
 // A conversion object describes the process of converting a video or recording
@@ -54,6 +64,10 @@ export default class Conversion extends EventEmitter<ConversionEvents> {
   }
 
   private conversionProcess?: CancelablePromise<string>;
+  // Settles with the conversion process, after the bookkeeping that every waiter relies on
+  private result?: Promise<string>;
+  // The number of `filePath()` calls that are still waiting for the result
+  private waiterCount = 0;
 
   constructor(
     public readonly video: Video,
@@ -100,30 +114,50 @@ export default class Conversion extends EventEmitter<ConversionEvents> {
     }
   }
 
-  filePath = async () => {
-    if (!this.conversionProcess) {
-      this.start();
+  /**
+  Resolves with the path of the converted file, converting the video first when needed.
+
+  Aborting `signal` rejects this call with a `CancelError`. The conversion itself is only canceled once nobody else is waiting for it: exports with the same options share it.
+  */
+  filePath = async (signal?: AbortSignal) => {
+    throwIfCanceled(signal);
+
+    const convertedFilePath = this.convertedFilePath;
+
+    // The temporary file is gone (the system cleans up its temporary folder): convert again
+    if (convertedFilePath && !(await this.filePathExists()) && this.convertedFilePath === convertedFilePath) {
+      this.convertedFilePath = undefined;
+      this.finalSize = undefined;
+      this.conversionProcess = undefined;
+      this.result = undefined;
     }
 
-    try {
-      this.convertedFilePath = await this.conversionProcess;
-      allowMediaPath(this.convertedFilePath);
-      this.emit('completed');
-      this.calculateFileSize(this.convertedFilePath);
-      return this.convertedFilePath!;
-    } catch (error) {
-      // Ensure we re-try the conversion if it fails
-      this.conversionProcess = undefined;
-      if (!isCancelError(error)) {
-        this.emit('error', error as any);
-      }
+    throwIfCanceled(signal);
 
-      throw error;
+    const result = this.result ?? this.start();
+    const process = this.conversionProcess;
+    const {promise: aborted, reject} = Promise.withResolvers<never>();
+    const onAbort = () => {
+      reject(cancelReason(signal!));
+    };
+
+    signal?.addEventListener('abort', onAbort, {once: true});
+    this.waiterCount++;
+
+    try {
+      return await Promise.race([result, aborted]);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      this.waiterCount--;
+
+      if (signal?.aborted && this.waiterCount === 0) {
+        process?.cancel();
+      }
     }
   };
 
   cancel = () => {
-    if (!this.conversionProcess?.isCanceled && !this.convertedFilePath) {
+    if (!this.convertedFilePath) {
       this.conversionProcess?.cancel();
     }
   };
@@ -133,20 +167,15 @@ export default class Conversion extends EventEmitter<ConversionEvents> {
     this.emit('progress', text, Math.max(Math.min(progress, 1), 0));
   };
 
-  private readonly calculateFileSize = async (filePath?: string) => {
-    if (!filePath) {
-      return;
-    }
-
+  private readonly calculateFileSize = async (filePath: string) => {
     try {
       const {size} = await fs.promises.stat(filePath);
       this.finalSize = prettyBytes(size);
-      this.emit('file-size', this.finalSize);
     } catch {}
   };
 
   private readonly start = () => {
-    this.conversionProcess = convertTo(
+    const process = convertTo(
       this.format,
       {
         ...this.options,
@@ -159,5 +188,27 @@ export default class Conversion extends EventEmitter<ConversionEvents> {
       },
       this.video.encoding,
     );
+
+    const result = (async () => {
+      try {
+        const filePath = await process;
+        await this.calculateFileSize(filePath);
+        allowMediaPath(filePath);
+        this.convertedFilePath = filePath;
+        return filePath;
+      } catch (error) {
+        // Ensure we re-try the conversion if it fails
+        if (this.conversionProcess === process) {
+          this.conversionProcess = undefined;
+          this.result = undefined;
+        }
+
+        throw error;
+      }
+    })();
+
+    this.conversionProcess = process;
+    this.result = result;
+    return result;
   };
 }

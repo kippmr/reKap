@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import type {Except} from 'type-fest';
@@ -11,7 +12,7 @@ import {cancelable, type CancelablePromise, throwIfCanceled} from '../utils/canc
 import {temporaryDirectory, temporaryFile} from '../utils/temp';
 import formatConverters, {crop} from './formats';
 import {convert} from './process';
-import {type ConvertOptions} from './utils';
+import {type ConvertOptions, getIntermediateExtension} from './utils';
 
 // Ffmpeg decodes all the encodings a recording can have, so they share the same
 // converters. The encoding only decides whether the video stream can be copied as is.
@@ -42,25 +43,35 @@ export const convertTo = (
     throw new Error(`Unsupported file format for ${encoding}: ${format}`);
   }
 
+  // Only holds the files of this conversion
+  const outputDirectory = temporaryDirectory();
   const conversionOptions = {
-    outputPath: path.join(temporaryDirectory(), `${options.defaultFileName}.${getFormatExtension(format)}`),
+    outputPath: path.join(outputDirectory, `${options.defaultFileName}.${getFormatExtension(format)}`),
     ...options,
   };
 
-  return cancelable(async signal =>
-    options.editService
-      ? convertWithEditPlugin(
-          {
-            ...conversionOptions,
-            format,
-            croppingHandler: crop,
-            converter,
-          },
-          signal,
-        )
-      : converter(conversionOptions, signal),
-  );
+  return cancelable(async signal => {
+    try {
+      return await (options.editService
+        ? convertWithEditPlugin(
+            {
+              ...conversionOptions,
+              format,
+              croppingHandler: crop,
+              converter,
+            },
+            signal,
+          )
+        : converter(conversionOptions, signal));
+    } catch (error) {
+      // Canceled or failed: the processes are gone by now, don't leave a partial file behind
+      await fs.promises.rm(outputDirectory, {recursive: true, force: true}).catch(() => {});
+      throw error;
+    }
+  });
 };
+
+const removeFile = async (filePath: string) => fs.promises.rm(filePath, {force: true}).catch(() => {});
 
 const convertWithEditPlugin = async (
   options: ConvertOptions & {
@@ -70,8 +81,28 @@ const convertWithEditPlugin = async (
   },
   signal: AbortSignal,
 ) => {
-  let croppedPath = options.inputPath;
   const duration = options.endTime - options.startTime;
+  // Intermediate files, removed once the conversion is over (whatever the outcome)
+  const croppedOutputPath = temporaryFile({extension: getIntermediateExtension(options.inputPath)});
+  const editPath = temporaryFile({extension: getIntermediateExtension(options.inputPath)});
+
+  try {
+    return await runEditPlugin(options, signal, {duration, croppedOutputPath, editPath});
+  } finally {
+    await Promise.all([removeFile(croppedOutputPath), removeFile(editPath)]);
+  }
+};
+
+const runEditPlugin = async (
+  options: ConvertOptions & {
+    format: Format;
+    converter: Converter;
+    croppingHandler: Converter;
+  },
+  signal: AbortSignal,
+  {duration, croppedOutputPath, editPath}: {duration: number; croppedOutputPath: string; editPath: string},
+) => {
+  let croppedPath = options.inputPath;
 
   if (options.shouldCrop) {
     options.onProgress('Cropping', 0);
@@ -81,7 +112,7 @@ const convertWithEditPlugin = async (
     croppedPath = await options.croppingHandler(
       {
         ...options,
-        outputPath: temporaryFile({extension: path.extname(options.inputPath).slice(1)}),
+        outputPath: croppedOutputPath,
       },
       signal,
     );
@@ -106,8 +137,6 @@ const convertWithEditPlugin = async (
         arguments_,
       );
     }, signal);
-
-  const editPath = temporaryFile({extension: path.extname(croppedPath).slice(1)});
 
   const editPlugin = plugins.editPlugins.find(plugin => plugin.name === options.editService?.pluginName);
 
@@ -138,9 +167,11 @@ const convertWithEditPlugin = async (
   );
 
   const cancelEditProcess = () => {
-    // Edit services can return a cancelable promise
-    if ('cancel' in editProcess && typeof editProcess.cancel === 'function') {
-      editProcess.cancel();
+    // Edit services can return a cancelable promise (or nothing at all, when they are not async)
+    const cancel = (editProcess as {cancel?: unknown} | undefined)?.cancel;
+
+    if (typeof cancel === 'function') {
+      cancel.call(editProcess);
     }
   };
 
