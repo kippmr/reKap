@@ -100,7 +100,7 @@ export default class Tab extends React.Component<TabProps> {
           const schema = config[key];
           const type = schema.customType || (schema.enum ? 'select' : schema.type);
           const itemErrors = allErrors
-            .filter(({dataPath}) => dataPath.endsWith(key))
+            .filter(({dataPath}) => dataPath === `.${key}` || dataPath.startsWith(`.${key}.`))
             .map(({message}) => `This ${message}`);
 
           return (

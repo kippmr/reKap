@@ -4,11 +4,12 @@ import {windowManager} from '../windows/manager';
 
 const pluginPromises = new Map<string, (path: string) => void>();
 
-const handlePluginsDeepLink = (path: string) => {
+// `suffix` is the query string and fragment of the link, where OAuth providers put their answer
+const handlePluginsDeepLink = (path: string, suffix: string) => {
   const [plugin, ...rest] = path.split('/');
 
   if (pluginPromises.has(plugin)) {
-    pluginPromises.get(plugin)?.(rest.join('/'));
+    pluginPromises.get(plugin)?.(rest.join('/') + suffix);
     pluginPromises.delete(plugin);
     return;
   }
@@ -30,10 +31,10 @@ const routes = new Map([
 ]);
 
 export const handleDeepLink = (url: string) => {
-  const {host, pathname} = new URL(url);
+  const {host, pathname, search, hash} = new URL(url);
 
   if (routes.has(host)) {
-    return routes.get(host)?.(pathname.slice(1));
+    return routes.get(host)?.(pathname.slice(1), search + hash);
   }
 
   log.error(`Route not recognized: ${host} (${url}).`);

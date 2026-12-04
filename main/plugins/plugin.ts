@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
+import process from 'node:process';
 
 import {app, shell} from 'electron';
 import Store from 'electron-store';
@@ -13,6 +14,33 @@ import PluginConfig from './config';
 import type {RecordService, ShareService, EditService} from './service';
 
 export const pluginsDirectory = () => path.join(app.getPath('userData'), 'plugins');
+
+/**
+Whether `name` is a valid name for a plugin: an unscoped npm package name with the `kap-` prefix, which is also what the npm listing accepts. It is used as a directory and file name, so nothing else may get through.
+*/
+export const isPluginName = (name: unknown): name is string =>
+  typeof name === 'string' && name.length <= 214 && /^kap-[\w~-][\w.~-]*$/.test(name);
+
+const pluginRequire = () => createRequire(path.join(pluginsDirectory(), 'package.json'));
+
+// Forget the modules of a plugin, so the next `require` loads what is on disk now
+const clearRequireCache = (pluginPath: string) => {
+  let realPath = pluginPath;
+
+  try {
+    realPath = fs.realpathSync(pluginPath);
+  } catch {}
+
+  const {cache} = pluginRequire();
+
+  for (const directory of new Set([pluginPath, realPath])) {
+    for (const modulePath of Object.keys(cache)) {
+      if (modulePath.startsWith(directory + path.sep)) {
+        delete cache[modulePath];
+      }
+    }
+  }
+};
 
 export const recordPluginServiceState = new Store<Record<string, boolean>>({
   name: 'record-plugin-state',
@@ -55,7 +83,7 @@ const getRepositoryHomepage = (repository: PluginPackageJson['repository']) => {
 
 // Reads the package.json of an installed plugin, with the two normalizations plugins rely on:
 // a clean version (`v1.0.0` → `1.0.0`) and a homepage derived from the repository when there is none
-const readPluginPackageJson = (pluginPath: string): PluginPackageJson => {
+export const readPluginPackageJson = (pluginPath: string): PluginPackageJson => {
   const json: unknown = JSON.parse(fs.readFileSync(path.join(pluginPath, 'package.json'), 'utf8'));
 
   if (typeof json !== 'object' || json === null || Array.isArray(json)) {
@@ -79,6 +107,7 @@ const readPluginPackageJson = (pluginPath: string): PluginPackageJson => {
 class BasePlugin {
   name: string;
   kapVersion?: string;
+  macosVersion?: string;
   link?: string;
   json?: PluginPackageJson;
 
@@ -91,7 +120,10 @@ class BasePlugin {
   }
 
   get isCompatible() {
-    return semver.satisfies(KAP_PLUGIN_API_VERSION, this.kapVersion ?? '*');
+    return (
+      semver.satisfies(KAP_PLUGIN_API_VERSION, this.kapVersion ?? '*') &&
+      semver.satisfies(semver.coerce(process.getSystemVersion()) ?? '0.0.0', this.macosVersion ?? '*')
+    );
   }
 
   get repoUrl() {
@@ -148,12 +180,19 @@ export class InstalledPlugin extends BasePlugin {
   hasConfig: boolean;
   isBuiltIn: boolean;
 
+  private stopWatchingConfig?: () => void;
+
   /**
   @param pluginName
   @param builtIn - Built-in plugins are part of the app bundle and are passed in directly. Everything else is loaded from the plugins directory in `userData`.
   */
   constructor(pluginName: string, builtIn?: KapPlugin) {
     super(pluginName);
+
+    // The name ends up in paths (the plugin directory, the config file): never leave the plugins directory
+    if (!builtIn && (path.basename(pluginName) !== pluginName || pluginName === '.' || pluginName === '..')) {
+      throw new Error(`Invalid plugin name “${pluginName}”`);
+    }
 
     this.isBuiltIn = Boolean(builtIn);
     this.pluginPath = builtIn ? '' : path.join(pluginsDirectory(), 'node_modules', pluginName);
@@ -167,17 +206,19 @@ export class InstalledPlugin extends BasePlugin {
 
         // Keeping for backwards compatibility
         this.kapVersion = (this.json as any).kap?.version ?? (this.json as any).kapVersion;
+        this.macosVersion = (this.json as any).kap?.macosVersion;
 
-        // Plugins are CommonJS packages living outside the (ESM) app bundle
-        const pluginRequire = createRequire(path.join(pluginsDirectory(), 'package.json'));
-        this.content = pluginRequire(this.pluginPath) as KapPlugin;
+        // Plugins are CommonJS packages living outside the (ESM) app bundle. A plugin that is
+        // installed again or upgraded while the app runs must not come from the module cache.
+        clearRequireCache(this.pluginPath);
+        this.content = pluginRequire()(this.pluginPath) as KapPlugin;
       }
 
       this.config = new PluginConfig(pluginName, this.allServices);
       this.hasConfig = this.allServices.some(({config = {}}) => Object.keys(config).length > 0);
 
       if (this.content.didConfigChange && typeof this.content.didConfigChange === 'function') {
-        this.config.onDidAnyChange(async (newValue, oldValue) =>
+        this.stopWatchingConfig = this.config.onDidAnyChange(async (newValue, oldValue) =>
           this.content.didConfigChange?.(newValue, oldValue, this.config),
         );
       }
@@ -187,6 +228,18 @@ export class InstalledPlugin extends BasePlugin {
       this.content = {};
       this.config = new PluginConfig(pluginName, []);
       this.hasConfig = false;
+    }
+  }
+
+  /**
+  Call when the plugin is uninstalled or replaced by a newer copy: stops calling its `didConfigChange` and forgets its modules.
+  */
+  dispose() {
+    this.stopWatchingConfig?.();
+    this.stopWatchingConfig = undefined;
+
+    if (!this.isBuiltIn) {
+      clearRequireCache(this.pluginPath);
     }
   }
 
@@ -272,11 +325,12 @@ export class InstalledPlugin extends BasePlugin {
 export class NpmPlugin extends BasePlugin {
   isInstalled = false;
 
-  constructor(json: PluginPackageJson, kap: {version?: string} = {}) {
+  constructor(json: PluginPackageJson, kap: {version?: string; macosVersion?: string} = {}) {
     super(json.name);
 
     this.json = json;
     this.kapVersion = kap.version;
+    this.macosVersion = kap.macosVersion;
     this.link = getLink(json);
   }
 }

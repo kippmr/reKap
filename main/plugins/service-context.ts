@@ -30,6 +30,15 @@ class ServiceContext {
     return request;
   };
 
+  /**
+  Abort the requests the plugin started through this context.
+  */
+  cancelRequests = () => {
+    for (const request of this.requests) {
+      request.cancel();
+    }
+  };
+
   copyToClipboard = (text: string) => {
     clipboard.writeText(text);
   };
@@ -91,10 +100,7 @@ export class ShareServiceContext extends ServiceContext {
   cancel = () => {
     this.isCanceled = true;
     this.options.onCancel();
-
-    for (const request of this.requests) {
-      request.cancel();
-    }
+    this.cancelRequests();
   };
 }
 
@@ -148,10 +154,7 @@ export class EditServiceContext extends ServiceContext {
   cancel = () => {
     this.isCanceled = true;
     this.options.onCancel();
-
-    for (const request of this.requests) {
-      request.cancel();
-    }
+    this.cancelRequests();
   };
 }
 

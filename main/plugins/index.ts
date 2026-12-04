@@ -12,7 +12,14 @@ import {windowManager} from '../windows/manager';
 import * as copyToClipboardPlugin from './built-in/copy-to-clipboard-plugin';
 import * as openWithPlugin from './built-in/open-with-plugin';
 import * as saveFilePlugin from './built-in/save-file-plugin';
-import {InstalledPlugin, NpmPlugin, pluginsDirectory, type PluginPackageJson} from './plugin';
+import {
+  InstalledPlugin,
+  NpmPlugin,
+  isPluginName,
+  pluginsDirectory,
+  readPluginPackageJson,
+  type PluginPackageJson,
+} from './plugin';
 
 type PackageJson = {
   dependencies: Record<string, string>;
@@ -54,6 +61,10 @@ export class Plugins extends EventEmitter {
   }
 
   async install(name: string): Promise<InstalledPlugin | void> {
+    if (!isPluginName(name)) {
+      throw new Error(`“${String(name)}” is not a valid plugin name`);
+    }
+
     this.modifyMainPackageJson(package_ => {
       package_.dependencies ||= {};
       package_.dependencies[name] = 'latest';
@@ -62,8 +73,7 @@ export class Plugins extends EventEmitter {
     try {
       await this.installDependencies();
 
-      const plugin = new InstalledPlugin(name);
-      this.installedPlugins.push(plugin);
+      const plugin = this.load(name);
 
       if (plugin.content.didInstall && typeof plugin.content.didInstall === 'function') {
         try {
@@ -114,12 +124,28 @@ export class Plugins extends EventEmitter {
     }
   }
 
-  async uninstall(name: string) {
-    this.modifyMainPackageJson(package_ => {
-      delete package_.dependencies[name];
-    });
+  async uninstall(name: string): Promise<NpmPlugin | undefined> {
+    if (!isPluginName(name)) {
+      throw new Error(`“${String(name)}” is not a valid plugin name`);
+    }
 
-    const plugin = this.installedPlugins.find(plugin => plugin.name === name) ?? new InstalledPlugin(name);
+    const plugin = this.installedPlugins.find(plugin => plugin.name === name);
+    const isListed = this.pluginNames.includes(name);
+
+    if (isListed) {
+      this.modifyMainPackageJson(package_ => {
+        delete package_.dependencies[name];
+      });
+    }
+
+    // Listed but never loaded (an interrupted installation): there is nothing more to undo
+    if (!plugin) {
+      if (isListed) {
+        this.emit('uninstalled', name);
+      }
+
+      return undefined;
+    }
 
     if (plugin.content.willUninstall && typeof plugin.content.willUninstall === 'function') {
       try {
@@ -130,10 +156,13 @@ export class Plugins extends EventEmitter {
     }
 
     this.installedPlugins = this.installedPlugins.filter(plugin => plugin.name !== name);
+    // Before clearing the config: the plugin has had its `willUninstall`, no `didConfigChange` after it
+    plugin.dispose();
     plugin.config.clear();
     this.emit('uninstalled', name);
 
-    const json = plugin.json!;
+    // There is no `json` when the plugin's package.json could not be read
+    const json = plugin.json ?? {name};
 
     return new NpmPlugin(json, {
       version: (json as any).kapVersion,
@@ -143,27 +172,44 @@ export class Plugins extends EventEmitter {
 
   /**
   Bring the installed plugins up to date. Runs in the background after launch: the plugins that
-  are already on disk were loaded in the constructor, and updated code is picked up on the next
-  launch.
+  are already on disk were loaded in the constructor. The ones that changed on disk (a new
+  version, or an interrupted installation that is now complete) are loaded again.
   */
   async upgrade() {
     if (this.pluginNames.length === 0) {
       return;
     }
 
-    return this.installDependencies();
+    await this.installDependencies();
+
+    for (const name of this.pluginNames) {
+      if (!this.isOnDisk(name)) {
+        continue;
+      }
+
+      const current = this.installedPlugins.find(plugin => plugin.name === name);
+
+      // Linked plugins are not touched by the install: their owner reloads them by restarting
+      if (current && (current.isSymLink || current.version === this.readVersion(name))) {
+        continue;
+      }
+
+      this.emit('installed', this.load(name));
+    }
   }
 
   async getFromNpm() {
     const {objects} = await fetchJson<{objects: Array<{package: PluginPackageJson}>}>(
       `${NPM_REGISTRY}/-/v1/search?text=keywords:kap-plugin&size=250`,
     );
-    const installed = new Set(this.pluginNames);
+    // The plugins that are loaded, not the ones listed in package.json: a plugin whose
+    // installation was interrupted is listed without being installed, and must stay installable
+    const installed = new Set(this.installedPlugins.map(plugin => plugin.name));
 
     const plugins = await Promise.all(
       objects
         .map(x => x.package)
-        .filter(x => x.name.startsWith('kap-'))
+        .filter(x => isPluginName(x.name))
         .filter(x => !installed.has(x.name)) // Filter out installed plugins
         .map(async x => {
           try {
@@ -225,7 +271,8 @@ export class Plugins extends EventEmitter {
 
   private get pluginNames() {
     const package_ = fs.readFileSync(this.packageJsonPath, 'utf8');
-    return Object.keys((JSON.parse(package_) as PackageJson).dependencies || {});
+    // The names become paths: whatever else ended up in the file is not a plugin
+    return Object.keys((JSON.parse(package_) as PackageJson).dependencies || {}).filter(name => isPluginName(name));
   }
 
   private async installDependencies() {
@@ -264,10 +311,31 @@ export class Plugins extends EventEmitter {
     }
   }
 
+  private isOnDisk(name: string) {
+    return fs.existsSync(path.join(this.pluginsDir, 'node_modules', name, 'package.json'));
+  }
+
+  private readVersion(name: string) {
+    try {
+      return readPluginPackageJson(path.join(this.pluginsDir, 'node_modules', name)).version;
+    } catch {
+      return undefined;
+    }
+  }
+
+  // Loads the plugin from disk, in place of the copy that is loaded already (if any)
+  private load(name: string) {
+    this.installedPlugins.find(plugin => plugin.name === name)?.dispose();
+
+    const plugin = new InstalledPlugin(name);
+    this.installedPlugins = [...this.installedPlugins.filter(plugin => plugin.name !== name), plugin];
+    return plugin;
+  }
+
   private loadPlugins() {
     this.installedPlugins = this.pluginNames
       // A dependency can be listed but missing on disk when an installation was interrupted
-      .filter(name => fs.existsSync(path.join(this.pluginsDir, 'node_modules', name, 'package.json')))
+      .filter(name => this.isOnDisk(name))
       .map(name => new InstalledPlugin(name));
   }
 }

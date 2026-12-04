@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import type {ValidateFunction} from 'ajv';
 import Store from 'electron-store';
 
@@ -16,6 +18,11 @@ export default class PluginConfig extends Store {
   validators: ConfigValidator[];
 
   constructor(name: string, services: Service[]) {
+    // The name is the file name of the store: it must stay inside the config directory
+    if (path.basename(name) !== name || name === '..' || name === '.') {
+      throw new Error(`Invalid plugin name “${name}”`);
+    }
+
     const defaults = {};
 
     const validators = services

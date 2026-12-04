@@ -31,7 +31,7 @@ Tip: You can use modern JavaScript features like async/await in your plugin.
 
 When you develop a plugin it’s useful to be able to try it out in reKap. In the directory of your plugin, run `$ npm link`, go to `~/Library/Application Support/reKap/plugins` and run `$ npm link plugin-name `, and then add `"plugin-name": "latest"` to the `"dependencies"` in the package.json there. Your plugin should now be shown in reKap.
 
-When reKap is built for production, it prunes dependencies at launch time. In order to avoid any issues, make sure to run `$ npm link` after launching reKap, and make sure to re-run it if you restart reKap. Alternatively, you can run reKap in dev mode by downloading the source and running `$ pnpm dev`.
+When reKap is built for production, it prunes dependencies at launch time. In order to avoid any issues, make sure to run `$ npm link` after launching reKap, and make sure to re-run it if you restart reKap. Alternatively, you can run reKap in dev mode by downloading the source and running `$ pnpm dev`. A dev build keeps its own data, so link the plugin in `~/Library/Application Support/reKap Dev/plugins` instead.
 
 ## Services
 
@@ -100,13 +100,13 @@ The `action` function is where you implement the behavior of your service. The f
 - `.filePath()`: Convert the screen recording to the user chosen format and return a Promise for the file path.
   - If you want to overwrite the format that the user selected, you can pass a `fileType` option: `.filePath({fileType: 'mp4'})`. It can be one of `mp4`, `gif`, `apng`, `webm`. This can be useful if you, for example, need to handle the GIF conversion yourself.
 - `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
-- `.request()`: Do a network request, like uploading. It’s a wrapper around [`got`](https://github.com/sindresorhus/got).
+- `.request(url, options)`: Do a network request, like uploading. [Read more below](#requests).
 - `.copyToClipboard(text)`: Copy text to the clipboard. If you for example copy a link to the uploaded recording to the clipboard, don’t forget to `.notify()` the user about it.
 - `.notify(text, action)`: Show a notification. Optionally pass in a function that is called with the event when the notification is clicked.
 - `.setProgress(text, percentage)`: Update progress information in the reKap export window. Use this whenever you have long-running jobs, like uploading. The `percentage` should be a number between `0` and `1`.
 - `.openConfigFile()`: Open the plugin config file in the user’s editor.
 - `.cancel()`: Indicate that the plugin operation canceled for some reason. [Example.](https://github.com/wulkano/kap/blob/efc32d12f381615c9fcfc41065d9c2ee200e8975/app/src/main/save-file-service.js#L28-L31) If the cancelation was not the result of a user gesture, use `.notify()` to inform the user why it was canceled.
-- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with. This is useful for [OAuth flows](#oauth).
+- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with, including the query string and fragment of the link. This is useful for [OAuth flows](#oauth).
 
 #### Notes
 
@@ -186,12 +186,12 @@ const reverseAction = async context => {
 ```
 
 - `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
-- `.request()`: Do a network request, like uploading. It’s a wrapper around [`got`](https://github.com/sindresorhus/got).
+- `.request(url, options)`: Do a network request, like uploading. [Read more below](#requests).
 - `.copyToClipboard(text)`: Copy text to the clipboard. If you for example copy a link to the uploaded recording to the clipboard, don’t forget to `.notify()` the user about it.
 - `.notify(text, action)`: Show a notification. Optionally pass in a function that is called with the event when the notification is clicked.
 - `.openConfigFile()`: Open the plugin config file in the user’s editor.
 - `.cancel()`: Indicate that the plugin operation canceled for some reason. [Example.](https://github.com/wulkano/kap/blob/efc32d12f381615c9fcfc41065d9c2ee200e8975/app/src/main/save-file-service.js#L28-L31) If the cancelation was not the result of a user gesture, use `.notify()` to inform the user why it was canceled.
-- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with. This is useful for [OAuth flows](#oauth).
+- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with, including the query string and fragment of the link. This is useful for [OAuth flows](#oauth).
 
 #### Notes
 
@@ -282,12 +282,12 @@ The hook functions receive a `context` argument with some metadata and utility m
   - `state.persistedState`: An object under `state` which should only contain serializable fields. It will be passed to the `cleanUp` hook if reKap didn't shut down correctly last time it was run. Use this to store fields necessary to clean up remaining effects.
 - `.apertureOptions`: An object with the options passed to [Aperture](https://github.com/wulkano/aperture-node). The API is described [here](https://github.com/wulkano/aperture-node#options).
 - `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
-- `.request()`: Do a network request, like uploading. It’s a wrapper around [`got`](https://github.com/sindresorhus/got).
+- `.request(url, options)`: Do a network request, like uploading. [Read more below](#requests).
 - `.copyToClipboard(text)`: Copy text to the clipboard. If you for example copy a link to the uploaded recording to the clipboard, don’t forget to `.notify()` the user about it.
 - `.notify(text, action)`: Show a notification. Optionally pass in a function that is called with the event when the notification is clicked.
 - `.openConfigFile()`: Open the plugin config file in the user’s editor.
 - `.cancel()`: Indicate that the plugin operation canceled for some reason. [Example.](https://github.com/wulkano/kap/blob/efc32d12f381615c9fcfc41065d9c2ee200e8975/app/src/main/save-file-service.js#L28-L31) If the cancelation was not the result of a user gesture, use `.notify()` to inform the user why it was canceled.
-- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with. This is useful for [OAuth flows](#oauth).
+- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with, including the query string and fragment of the link. This is useful for [OAuth flows](#oauth).
 
 Example plugins: [`kap-do-not-disturb`](https://github.com/karaggeorge/kap-do-not-disturb), [`kap-hide-desktop-icons`](https://github.com/karaggeorge/kap-hide-desktop-icons)
 
@@ -376,6 +376,32 @@ In addition to these, each plugin needs to export at least one of the following:
 - `shareServices`: an array of share services and described above
 - `editServices`: an array of edit services and described above
 - `recordServices`: an array of record services and described above
+
+## Requests
+
+`context.request(url, options)` follows the API of [`got` 9](https://github.com/sindresorhus/got/tree/v9.6.0), which Kap used, but it is reKap's own implementation and only supports the following.
+
+Options:
+
+- `method`: Defaults to `GET`, or `POST` when there is a `body`.
+- `headers`: An object. Headers with an `undefined` value are left out.
+- `body`: A string, a Buffer or a stream, for example a [`form-data`](https://github.com/form-data/form-data) instance (its headers are added for you). With `json: true` or `form: true` it is a plain object.
+- `json`: Send a plain object `body` as JSON and parse the response as JSON.
+- `form`: Send a plain object `body` URL encoded.
+- `query` (or `searchParams`): An object or a string that replaces the query string of the URL.
+- `auth`: `user:password`, sent as basic authentication. Credentials in the URL work too.
+- `encoding`: Set it to `null` to get the response body as a Buffer instead of a string.
+- `timeout`: Milliseconds for the whole request, as a number or as `{request: milliseconds}`.
+- `throwHttpErrors`: Set it to `false` to resolve instead of reject on a failed status code.
+
+It returns a Promise for a response with `body`, `statusCode`, `statusMessage`, `headers` and `url`. Redirects are followed. The Promise also has:
+
+- `.cancel()`: Abort the request.
+- `.on('uploadProgress', progress => {})`: Only called once, with `{percent: 1}`, when the upload is done. Progress during the upload is not reported.
+
+The Promise rejects with an `HTTPError` when the status code is not 2xx (or 304), and with a `ParseError` when `json` is set and a successful response is not valid JSON. Both have `statusCode`, `statusMessage`, `headers`, `body` and `response`.
+
+Anything else `got` offers (streams, retries, hooks, `followRedirect`, the other `timeout` phases, …) is not available. If you need it, add an HTTP client as a dependency of your plugin.
 
 ## OAuth
 
