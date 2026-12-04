@@ -50,14 +50,19 @@ const Video = () => {
     videoMetadataContainer.setVideoRef(video);
     videoControlsContainer.setVideoRef(video);
 
-    // The playbar follows the frames the video really presents, not a timer
+    // The playbar follows the playback clock on every display frame. Following the frames the video
+    // presents is not enough: a screen recording has a variable frame rate, and a still screen gives
+    // a frame or two per second, which made the bar jump. Seeks while paused arrive as `seeked`.
     let frameCallback = 0;
-    const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
-      videoTimeContainer.onVideoFrame(metadata.mediaTime);
-      frameCallback = video.requestVideoFrameCallback(onFrame);
+    const onFrame = () => {
+      if (!video.paused) {
+        videoTimeContainer.onVideoFrame(video.currentTime);
+      }
+
+      frameCallback = requestAnimationFrame(onFrame);
     };
 
-    frameCallback = video.requestVideoFrameCallback(onFrame);
+    frameCallback = requestAnimationFrame(onFrame);
 
     // Something to look at until the first frame is decoded
     let isMounted = true;
@@ -73,7 +78,7 @@ const Video = () => {
 
     return () => {
       isMounted = false;
-      video.cancelVideoFrameCallback(frameCallback);
+      cancelAnimationFrame(frameCallback);
       videoTimeContainer.setVideoRef(undefined);
       videoMetadataContainer.setVideoRef(undefined);
       videoControlsContainer.setVideoRef(undefined);

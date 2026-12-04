@@ -71,7 +71,7 @@ const useVideoTime = () => {
       setVideoRef(video: HTMLVideoElement | undefined) {
         videoRef.current = video;
       },
-      // Called for every frame the video presents (`requestVideoFrameCallback`)
+      // Called on every display frame while the video plays (see video.tsx)
       onVideoFrame(mediaTime: number) {
         updateTime(mediaTime, true);
       },

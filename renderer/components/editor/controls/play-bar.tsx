@@ -19,7 +19,7 @@ const PlayBar = () => {
 
   const total = endTime - startTime;
 
-  // The progress follows the video frame by frame (`requestVideoFrameCallback` feeds the time
+  // The progress follows the playback clock on every display frame (video.tsx feeds the time
   // store): it is written straight to the element, the play bar does not render for it.
   useEffect(() => {
     const update = () => {
