@@ -21,22 +21,11 @@ body,
 }
 
 /*
-Window dragging. The windows have no native title bar, so their own title bars are drag regions
-(`-webkit-app-region: drag`). A drag region takes every mouse event: nothing inside it is hovered
-or clicked. So only title bars are drag regions, never a window's background, and every control is
-taken out of them here. Anything clickable in a title bar must be a real control or carry
-`role="button"`. Regions are applied in document order, so a control that comes later in the
-document and overlaps a title bar also cancels that part of it.
+Window dragging. The windows have no native title bar, so parts of their own title bars are drag
+regions (`-webkit-app-region: drag`). A drag region takes every mouse event: nothing in it is
+hovered or clicked, and `no-drag` on a control inside it does not reliably give the control back.
+So a drag region is always an empty element next to the controls, never something around them.
 */
-button,
-input,
-select,
-textarea,
-a,
-[role='button'],
-[tabindex]:not([tabindex='-1']) {
-  -webkit-app-region: no-drag;
-}
 
 :root {
   color-scheme: light dark;

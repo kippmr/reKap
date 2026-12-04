@@ -11,7 +11,7 @@ import styles from './editor-preview.module.css';
 const EditorPreview = () => {
   const {title} = useEditorWindowState();
   // Whether the title bar and the video controls are shown: while the pointer is over the preview.
-  // `:hover` and `mouseleave` cannot decide that, because the title bar is a window drag region
+  // `:hover` and `mouseleave` cannot decide that, because most of the title bar is a window drag region
   // and drag regions get no mouse events: moving onto it looks the same as leaving the window.
   // So mouse events only show the bars, and the pointer's real position hides them.
   const [controlsVisible, setControlsVisible] = useState(false);
@@ -52,13 +52,12 @@ const EditorPreview = () => {
         onMouseLeave={hideIfPointerLeft}
       >
         <VideoPlayer />
-        {/* After the video in the document: drag regions are applied in document order, so a
-            no-drag element that comes later and overlaps the title bar would cancel it */}
         <div className={clsx(styles.titleBar, controlsVisible && styles.titleBarVisible)}>
           <div className={styles.titleBarContainer}>
             <TrafficLights />
             <div className={styles.title}>{title}</div>
           </div>
+          <div className={styles.dragArea} />
         </div>
       </div>
       <Options />

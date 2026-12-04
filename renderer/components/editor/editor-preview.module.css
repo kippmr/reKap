@@ -21,7 +21,15 @@
   transition: top 0.12s ease-in-out;
   display: flex;
   z-index: 10;
-  /* The window is moved by its title bar */
+}
+
+/* The window is moved by its title bar, except where the traffic lights are */
+.drag-area {
+  position: absolute;
+  top: 0;
+  left: 72px;
+  right: 0;
+  height: 100%;
   -webkit-app-region: drag;
 }
 

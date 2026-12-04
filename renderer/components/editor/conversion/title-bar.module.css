@@ -4,6 +4,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* The empty middle of the bar moves the window; it fills the bar's height */
+.drag-area {
+  flex: 1;
+  align-self: stretch;
+  margin: -6px 0;
   -webkit-app-region: drag;
 }
 

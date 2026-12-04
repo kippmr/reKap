@@ -5,7 +5,6 @@
   flex-direction: column;
   background: var(--window-header-background);
   box-shadow: var(--window-header-box-shadow);
-  -webkit-app-region: drag;
   user-select: none;
   z-index: 11;
 }
@@ -16,4 +15,6 @@
   text-align: center;
   width: 100%;
   color: var(--subtitle-color);
+  /* The title moves the window; whatever a window puts below it stays clickable */
+  -webkit-app-region: drag;
 }

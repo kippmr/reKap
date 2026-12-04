@@ -71,6 +71,7 @@ const TitleBar = ({
           <BackPlainIcon fill="white" hoverFill="white" size="100%" />
         </div>
       </div>
+      <div className={styles.dragArea} />
       <div className={styles.right}>
         {canRetry && (
           <div role="button" className={styles.button} onClick={retry}>
