@@ -86,38 +86,47 @@ const screenCaptureFallback = promptSystemSettings({
   pane: 'Privacy_ScreenCapture',
 });
 
-export const hasScreenCaptureAccess = () => systemPreferences.getMediaAccessStatus('screen') === 'granted';
+/**
+Whether reKap can record the screen. The recording helper answers, because it is the process that
+records: `systemPreferences.getMediaAccessStatus('screen')` can report `granted` for the app while
+the helper is still refused, and the recording then fails.
+*/
+export const hasScreenCaptureAccess = async () => {
+  try {
+    const {screen} = await runJson<{screen: boolean}>(['permissions']);
+    return screen;
+  } catch {
+    return false;
+  }
+};
 
-let hasRequestedScreenCapture = false;
+let screenCaptureRequest: Promise<boolean> | undefined;
 
 /**
 Returns whether reKap can record the screen. The first time it cannot, the system prompt is shown
-(through `rekap-helper permissions --request screen`, which is attributed to reKap); after that a
-dialog pointing to System Settings.
+(through `rekap-helper permissions --request screen`, which is attributed to reKap). That prompt
+already points to System Settings, so our own dialog only appears on later attempts.
 */
 export const ensureScreenCapturePermissions = async (
   fallback: (options?: {hasAsked?: boolean}) => Promise<boolean> = screenCaptureFallback,
 ) => {
-  if (hasScreenCaptureAccess()) {
+  if (await hasScreenCaptureAccess()) {
     return true;
   }
 
-  const status = systemPreferences.getMediaAccessStatus('screen');
-
-  if (status === 'not-determined' && !hasRequestedScreenCapture) {
-    hasRequestedScreenCapture = true;
-
-    try {
-      const {screen} = await runJson<{screen: boolean}>(['permissions', '--request', 'screen']);
-
-      if (screen) {
-        return true;
-      }
-    } catch {}
-
-    // The system prompt was just shown, don't stack our own dialog on top of it
-    return fallback({hasAsked: true});
+  if (screenCaptureRequest) {
+    // Asked earlier in this launch: the system does not prompt twice
+    return (await screenCaptureRequest) ? true : fallback();
   }
 
-  return fallback();
+  screenCaptureRequest = (async () => {
+    try {
+      const {screen} = await runJson<{screen: boolean}>(['permissions', '--request', 'screen']);
+      return screen;
+    } catch {
+      return false;
+    }
+  })();
+
+  return (await screenCaptureRequest) ? true : fallback({hasAsked: true});
 };
