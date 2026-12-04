@@ -89,8 +89,26 @@ const preload = {
 
 await rm(outDir, {recursive: true, force: true});
 
+// Tells scripts/develop.mjs when both bundles of this run are on disk: what is in dist-js before
+// that may be left over from an earlier run, or half written.
+const pending = new Set([main, preload]);
+
+const buildAndReport = async config => {
+  const result = await build(config);
+
+  if (!watch) {
+    return;
+  }
+
+  result.on('event', event => {
+    if (event.code === 'BUNDLE_END' && pending.delete(config) && pending.size === 0) {
+      process.send?.('built');
+    }
+  });
+};
+
 try {
-  await Promise.all([build(main), build(preload)]);
+  await Promise.all([buildAndReport(main), buildAndReport(preload)]);
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

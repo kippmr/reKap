@@ -126,13 +126,11 @@ test('`hasActiveRecording()` with playable recording', async () => {
 
   expect(recordingHistory.has('activeRecording')).toBe(false);
   expect(fakeService.cleanUp).toHaveBeenCalledExactlyOnceWith({some: 'state'});
-  expect(recordingHistory.get('recordings')).toEqual([
-    {
-      filePath: incomplete,
-      name: 'Incomplete',
-      date: new Date().toISOString(),
-    },
-  ]);
+
+  // A recovered recording is not deleted on quit
+  expect(recordingHistory.get('recordings') ?? []).toEqual([]);
+  cleanPastRecordings();
+  expect(fs.existsSync(incomplete)).toBe(true);
 });
 
 test('`hasActiveRecording()` with known corrupt recording', async () => {
@@ -318,6 +316,7 @@ test('`cleanPastRecordings()`', () => {
   cleanPastRecordings();
 
   expect(fs.existsSync(filePath)).toBe(false);
+  expect(recordingHistory.get('recordings')).toEqual([]);
 });
 
 test('`addRecording()`', () => {

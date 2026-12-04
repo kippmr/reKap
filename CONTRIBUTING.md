@@ -10,10 +10,12 @@ Requirements: macOS 27 or later on Apple silicon, [Node.js](https://nodejs.org) 
 
 Other useful scripts:
 
-- `pnpm start`: bundle the main process once and launch Electron (expects a built renderer or a running dev server)
-- `pnpm build`: build the native helper, the main process bundle (`dist-js`, Vite), and the renderer (`renderer/out`, Vite)
+- `pnpm start`: bundle the main process once and launch Electron (expects a built renderer: run `pnpm build:renderer` first)
+- `pnpm build`: build ffmpeg and gifsicle (skipped when `vendor/bin` is up to date), the native helper, the main process bundle (`dist-js`, Vite), and the renderer (`renderer/out`, Vite)
 - `pnpm build:renderer`: build only the renderer (`vite build`)
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`
+
+An unpackaged build (`pnpm dev`, `pnpm start`) keeps its settings, plugins and recordings in `~/Library/Application Support/reKap Dev`, so it can run next to an installed reKap.
 
 To make sure that your code works in the finished app, you can generate the binary:
 

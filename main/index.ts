@@ -1,11 +1,14 @@
-import {app} from 'electron';
+import './utils/user-data';
+import path from 'node:path';
+
+import {app, BrowserWindow} from 'electron';
 import log from 'electron-log/main';
 
 import './windows/load';
 import {setupBridge} from './bridge';
 import {settings} from './common/settings';
 import {ensureScreenCapturePermissions, hasMicrophoneAccess} from './common/system-permissions';
-import {setUpExportsListeners} from './export';
+import {confirmQuitWhileExporting} from './export';
 import {initializeGlobalAccelerators} from './global-accelerators';
 import {plugins} from './plugins';
 import {loadOpenWithApps} from './plugins/built-in/open-with-plugin';
@@ -24,28 +27,84 @@ import {windowManager} from './windows/manager';
 
 log.transports.file.level = 'info';
 
-const filesToOpen: string[] = [];
+// A second copy only hands what it was asked to open over to the running one (`second-instance`
+// below). Nothing here may touch the recordings, which belong to the instance holding the lock.
+const hasInstanceLock = app.requestSingleInstanceLock();
 
-let isOnExitCleanupComplete = false;
+if (!hasInstanceLock) {
+  app.exit(0);
+}
+
+// Received before the app is ready: opened once it is
+const filesToOpen: string[] = [];
+const linksToOpen: string[] = [];
+
+let isExitCleanupRunning = false;
+let isExitCleanupComplete = false;
 
 // Must happen before the app is ready
 registerSchemes();
 
-app.on('open-file', (event, path) => {
+const openDeepLink = async (url: string) => {
+  try {
+    // Some routes answer with a promise (opening the preferences), others with nothing
+    await Promise.resolve(handleDeepLink(url));
+  } catch (error) {
+    log.error(`Could not open ${url}`, error);
+  }
+};
+
+const isDeepLink = (value: string) => /^(rekap|kap):\/\//.test(value);
+
+app.on('open-file', (event, filePath) => {
   event.preventDefault();
 
   if (app.isReady()) {
-    openFiles(path);
+    openFiles(filePath);
   } else {
-    filesToOpen.push(path);
+    filesToOpen.push(filePath);
   }
 });
 
 app.on('will-finish-launching', () => {
   app.on('open-url', (event, url) => {
     event.preventDefault();
-    handleDeepLink(url);
+
+    // Windows cannot be created yet
+    if (app.isReady()) {
+      openDeepLink(url);
+    } else {
+      linksToOpen.push(url);
+    }
   });
+});
+
+// macOS sends files and links to the running app itself (`open-file`, `open-url`). This is for a
+// copy that was started directly, for example with `open -n` or from a terminal.
+app.on('second-instance', async (_, argv) => {
+  await app.whenReady();
+
+  // The first argument is the executable
+  const arguments_ = argv.slice(1);
+  const links = arguments_.filter(argument => isDeepLink(argument));
+  const files = arguments_.filter(argument => path.isAbsolute(argument));
+
+  for (const link of links) {
+    openDeepLink(link);
+  }
+
+  // Only videos are opened, anything else is ignored
+  const editors = await openFiles(...files);
+
+  if (links.length > 0 || editors.length > 0) {
+    return;
+  }
+
+  if (BrowserWindow.getAllWindows().some(window => !window.isDestroyed() && window.isVisible())) {
+    app.focus({steal: true});
+  } else {
+    windowManager.cropper?.open();
+  }
 });
 
 // reKap lives in the menu bar: it stays running without windows
@@ -53,22 +112,48 @@ app.on('window-all-closed', () => {
   updateDockVisibility();
 });
 
-app.on('before-quit', async event => {
-  if (isOnExitCleanupComplete) {
+// Quitting can still be called off here and, after this, by an editor with an unsaved recording
+// (see windows/editor.ts). Nothing that cannot be undone may happen before `will-quit`.
+app.on('before-quit', event => {
+  if (isExitCleanupComplete) {
+    return;
+  }
+
+  if (!confirmQuitWhileExporting()) {
+    event.preventDefault();
+  }
+});
+
+// Every window is closed and nothing can cancel the quit anymore: stop the recording and delete
+// the recordings of this session, then quit for real.
+app.on('will-quit', event => {
+  if (isExitCleanupComplete || !hasInstanceLock) {
     return;
   }
 
   event.preventDefault();
 
-  try {
-    await stopRecordingWithNoEdit();
-    cleanPastRecordings();
-  } catch (error) {
-    log.error(error);
+  if (isExitCleanupRunning) {
+    return;
   }
 
-  isOnExitCleanupComplete = true;
-  app.quit();
+  isExitCleanupRunning = true;
+
+  (async () => {
+    try {
+      await stopRecordingWithNoEdit();
+      cleanPastRecordings();
+    } catch (error) {
+      log.error(error);
+    }
+
+    isExitCleanupComplete = true;
+    // Not from within this `will-quit`: when nothing above had to wait, we are still inside the
+    // quit that was just called off, and Electron ignores a quit requested during one
+    setImmediate(() => {
+      app.quit();
+    });
+  })();
 });
 
 // Everything that is not needed to show the first window. None of it may delay the launch.
@@ -107,18 +192,26 @@ const initializeInBackground = () => {
 
   initializeTray();
   initializeGlobalAccelerators();
-  setUpExportsListeners();
   initializeInBackground();
 
-  // `rekap://` is ours; `kap://` is what existing Kap plugins use for their OAuth callbacks
-  for (const scheme of ['rekap', 'kap']) {
-    if (!app.isDefaultProtocolClient(scheme)) {
-      app.setAsDefaultProtocolClient(scheme);
+  // `rekap://` is ours; `kap://` is what existing Kap plugins use for their OAuth callbacks.
+  // An unpackaged build would register the bare Electron binary and take the links away from the
+  // installed app.
+  if (!isDevelopment) {
+    for (const scheme of ['rekap', 'kap']) {
+      if (!app.isDefaultProtocolClient(scheme)) {
+        app.setAsDefaultProtocolClient(scheme);
+      }
     }
   }
 
-  if (filesToOpen.length > 0) {
+  if (filesToOpen.length > 0 || linksToOpen.length > 0) {
     openFiles(...filesToOpen);
+
+    for (const link of linksToOpen) {
+      openDeepLink(link);
+    }
+
     hasActiveRecording();
   } else if (
     !(await hasActiveRecording()) &&

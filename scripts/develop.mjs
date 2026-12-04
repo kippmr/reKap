@@ -2,7 +2,6 @@
 // Development runner: Vite dev server (HMR) for the renderer (port 8000), Vite in
 // watch mode for main/preload, and Electron once both are ready.
 import {spawn} from 'node:child_process';
-import {existsSync} from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -48,13 +47,32 @@ const waitFor = async (check, label, timeout = 120_000) => {
 const bin = name => path.join(root, 'node_modules', '.bin', name);
 
 run(bin('vite'), ['--config', 'renderer/vite.config.ts', '--port', String(port), '--strictPort']);
-run(process.execPath, [path.join(root, 'scripts', 'build-main.mjs'), '--watch']);
+
+// The files in dist-js say nothing: they may be from an earlier run and are deleted when this
+// one starts. The build script reports when it has written both bundles (see build-main.mjs).
+let isMainBuilt = false;
+let hasMainBuildExited = false;
+
+const mainBuild = run(process.execPath, [path.join(root, 'scripts', 'build-main.mjs'), '--watch'], {
+  stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+});
+
+mainBuild.once('message', () => {
+  isMainBuilt = true;
+});
+
+mainBuild.once('exit', () => {
+  hasMainBuildExited = true;
+});
 
 try {
-  await waitFor(
-    () => existsSync(path.join(root, 'dist-js', 'index.js')) && existsSync(path.join(root, 'dist-js', 'preload.cjs')),
-    'main bundle',
-  );
+  await waitFor(() => {
+    if (hasMainBuildExited) {
+      throw new Error('The main process build exited');
+    }
+
+    return isMainBuilt;
+  }, 'main bundle');
   await waitFor(async () => {
     try {
       await fetch(`http://localhost:${port}/`, {signal: AbortSignal.timeout(2000)});

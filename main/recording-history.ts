@@ -122,9 +122,9 @@ export const addRecording = (newRecording: PastRecording): PastRecording[] => {
 };
 
 export const cleanPastRecordings = () => {
-  const recordings = getPastRecordings();
-  for (const recording of recordings) {
-    fs.unlinkSync(recording.filePath);
+  // One file that cannot be deleted must not keep the others around
+  for (const recording of getPastRecordings()) {
+    fs.rmSync(recording.filePath, {force: true});
   }
 
   recordingHistory.set('recordings', []);
@@ -139,7 +139,12 @@ export const cleanUpRecordingPlugins = (usedPlugins: ActiveRecording['plugins'])
       const service = plugin?.recordServices.find(s => s.title === serviceTitle);
 
       if (service?.cleanUp) {
-        service.cleanUp(persistedState);
+        try {
+          service.cleanUp(persistedState);
+        } catch (error) {
+          // A plugin that fails here must not get in the way of recovering the recording
+          console.error(`The plugin “${pluginName}” failed to clean up after “${serviceTitle}”`, error);
+        }
       }
     }
   }
@@ -164,12 +169,8 @@ export const handleIncompleteRecording = async (recording: ActiveRecording) => {
 };
 
 const handleRecording = async (recording: ActiveRecording) => {
-  addRecording({
-    filePath: recording.filePath,
-    name: recording.name,
-    date: recording.date,
-  });
-
+  // Not added to the past recordings: those are deleted when reKap quits, and this one may be
+  // all the user has left. It stays in the temporary directory for them to save or export.
   return windowManager.dialog?.open({
     title: "reKap didn't shut down correctly.",
     detail:
@@ -184,7 +185,12 @@ const handleRecording = async (recording: ActiveRecording) => {
       },
       {
         label: 'Show in Editor',
-        action: async () => Video.getOrCreate({filePath: recording.filePath, title: recording.name}).openEditorWindow(),
+        action: async () =>
+          Video.getOrCreate({
+            filePath: recording.filePath,
+            title: recording.name,
+            isNewRecording: true,
+          }).openEditorWindow(),
       },
     ],
   });
@@ -249,12 +255,7 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
             });
           }
 
-          addRecording({
-            filePath: outputPath,
-            name: recording.name,
-            date: new Date().toISOString(),
-          });
-
+          // Like the recording itself, the repaired copy is not deleted on quit
           return updateUi({
             message: 'The recording was successfully repaired.',
             defaultId: 2,
@@ -268,7 +269,12 @@ const handleCorruptRecording = async (recording: ActiveRecording, error: string)
               },
               {
                 label: 'Show in Editor',
-                action: async () => Video.getOrCreate({filePath: outputPath, title: recording.name}).openEditorWindow(),
+                action: async () =>
+                  Video.getOrCreate({
+                    filePath: outputPath,
+                    title: recording.name,
+                    isNewRecording: true,
+                  }).openEditorWindow(),
               },
             ],
           });
@@ -282,8 +288,16 @@ export const hasActiveRecording = async () => {
   const activeRecording = recordingHistory.get('activeRecording');
 
   if (activeRecording) {
-    await handleIncompleteRecording(activeRecording);
-    recordingHistory.delete('activeRecording');
+    try {
+      // Resolves when its dialog is closed, which can be much later
+      await handleIncompleteRecording(activeRecording);
+    } finally {
+      // Not the entry of a recording that was started in the meantime
+      if (recordingHistory.get('activeRecording')?.filePath === activeRecording.filePath) {
+        recordingHistory.delete('activeRecording');
+      }
+    }
+
     return true;
   }
 
