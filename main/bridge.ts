@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 
 import {
@@ -40,9 +42,11 @@ import {createExport, startExportDrag} from './export';
 import {toggleShortcuts, updateShortcut} from './global-accelerators';
 import {getCogMenu} from './menus/cog';
 import {plugins} from './plugins';
+import {apps as openWithApps} from './plugins/built-in/open-with-plugin';
 import type {InstalledPlugin, NpmPlugin} from './plugins/plugin';
 import {pauseRecording, resumeRecording, startRecording, stopRecording} from './recorder';
 import {callRemoteStateAction, getRemoteStateValue, subscribeToRemoteState} from './remote-states';
+import {unsubscribeFromRemoteState} from './remote-states/setup-remote-state';
 import {getAudioDevices, getDefaultInputDevice, getSelectedInputDeviceId} from './utils/devices';
 import {showError} from './utils/errors';
 import {saveSnapshot} from './utils/image-preview';
@@ -133,6 +137,44 @@ const setupThemeEvents = () => {
 
 const settingKeys = () => Object.keys(settings.store) as Array<keyof Settings>;
 
+const isDirectory = (directory: unknown) => {
+  try {
+    return typeof directory === 'string' && path.isAbsolute(directory) && fs.statSync(directory).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+// The store's schema only checks types. Values main acts on are also checked for that use.
+const validateSetting = (key: keyof Settings, value: unknown) => {
+  if (key === 'rekapturesDir' && !isDirectory(value)) {
+    throw new Error('The folder for the recordings has to be an existing folder');
+  }
+
+  if (key === 'shortcuts') {
+    if (typeof value !== 'object' || value === null) {
+      throw new Error('Invalid shortcuts');
+    }
+
+    for (const [name, shortcut] of Object.entries(value)) {
+      // Same rule as `shortcuts.update`
+      if (
+        !Object.hasOwn(shortcuts, name) ||
+        typeof shortcut !== 'string' ||
+        !(shortcut === '' || checkAccelerator(shortcut))
+      ) {
+        throw new Error(`Invalid shortcut “${String(shortcut)}” for “${name}”`);
+      }
+    }
+  }
+};
+
+const assertPluginName: (name: unknown) => asserts name is string = name => {
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw new Error('A plugin name is required');
+  }
+};
+
 const setupStoreEvents = () => {
   settings.onDidAnyChange((newValue, oldValue) => {
     const keys = new Set([...Object.keys(newValue ?? {}), ...Object.keys(oldValue ?? {})]) as Set<keyof Settings>;
@@ -195,6 +237,7 @@ const serializePlugin = (plugin: InstalledPlugin | NpmPlugin): PluginInfo => ({
   link: plugin.link,
   repoUrl: plugin.repoUrl,
   kapVersion: plugin.kapVersion,
+  macosVersion: plugin.macosVersion,
   isCompatible: plugin.isCompatible,
   isInstalled: plugin.isInstalled,
   ...('config' in plugin && {
@@ -259,6 +302,7 @@ const handlers: Handlers = {
       throw new Error(`Unknown setting “${key}”`);
     }
 
+    validateSetting(key, value);
     settings.set(key, value as never);
   },
   'flags.set'(_, key, value) {
@@ -395,10 +439,12 @@ const handlers: Handlers = {
     return npmPlugins.map(plugin => serializePlugin(plugin));
   },
   async 'plugins.install'(_, name) {
+    assertPluginName(name);
     const plugin = await plugins.install(name);
     return plugin ? serializePlugin(plugin) : undefined;
   },
   async 'plugins.uninstall'(_, name) {
+    assertPluginName(name);
     const plugin = await plugins.uninstall(name);
     return plugin ? serializePlugin(plugin) : undefined;
   },
@@ -462,7 +508,14 @@ const handlers: Handlers = {
     await shell.openExternal(url);
   },
   async 'shell.openRekapturesDir'() {
-    await shell.openPath(settings.get('rekapturesDir'));
+    const directory = settings.get('rekapturesDir');
+
+    // `shell.openPath` launches whatever it is given: only ever hand it a folder
+    if (!isDirectory(directory)) {
+      throw new Error(`The folder for the recordings does not exist: ${directory}`);
+    }
+
+    await shell.openPath(directory);
   },
   'clipboard.writeText'(_, text) {
     clipboard.writeText(text);
@@ -472,7 +525,16 @@ const handlers: Handlers = {
     await windowManager.preferences?.open(options);
   },
 
-  'exports.create': async ({window}, options) => createExport(options, window),
+  async 'exports.create'({window}, options) {
+    const app = options?.plugins?.share?.app;
+
+    // The application is launched by its URL: only the ones main offered for this format
+    if (app !== undefined && !openWithApps.get(options.format)?.some(({url}) => url === app?.url)) {
+      throw new Error('Unknown application to open the export with');
+    }
+
+    return createExport(options, window);
+  },
   async 'exports.startDrag'({sender}, exportId) {
     await startExportDrag(sender, exportId);
   },
@@ -497,6 +559,9 @@ const handlers: Handlers = {
   },
 
   'remoteState.subscribe': ({window}, name, id) => subscribeToRemoteState(name, window, id),
+  'remoteState.unsubscribe'({window}, name, id) {
+    unsubscribeFromRemoteState(name, window, id);
+  },
   'remoteState.getState': async ({window}, name, id) => getRemoteStateValue(name, window, id),
   'remoteState.callAction': async ({window}, name, action) => callRemoteStateAction(name, window, action),
 

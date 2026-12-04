@@ -1,3 +1,5 @@
+import {setTimeout as delay} from 'node:timers/promises';
+
 import type {BrowserWindow} from 'electron';
 
 import {callRenderer, whenWindowReady} from '../utils/ipc';
@@ -6,6 +8,8 @@ import {windowManager} from './manager';
 
 const DIALOG_MIN_WIDTH = 420;
 const DIALOG_MIN_HEIGHT = 150;
+// The page answers with its size right after it calls `rekap.window.ready()`
+const SIZE_TIMEOUT = 500;
 
 export type DialogButton =
   | string
@@ -71,7 +75,7 @@ const showDialog = async (options: DialogOptions) =>
       const cancelButton = buttons.findIndex(({label}) => label === 'Cancel');
 
       const {width, height} = await callRenderer(dialogWindow, 'dialogWindow.data', {
-        cancelId: cancelButton > 0 ? cancelButton : undefined,
+        cancelId: cancelButton === -1 ? undefined : cancelButton,
         ...options,
         ...newOptions,
         buttons: buttons.map(({label, activeLabel}) => ({label, activeLabel})),
@@ -116,10 +120,13 @@ const showDialog = async (options: DialogOptions) =>
     });
 
     (async () => {
-      try {
-        // The preload holds the request until the page has registered its handler
-        await Promise.race([updateUi(options), whenWindowReady(dialogWindow)]);
-      } catch {}
+      // The preload holds the request until the page has registered its handler
+      const sized = updateUi(options).catch(() => {});
+
+      // The window is shown once it has its size. `whenWindowReady` only bounds the wait: it also
+      // resolves for a page that never mounts, which is then shown as it is.
+      await whenWindowReady(dialogWindow);
+      await Promise.race([sized, delay(SIZE_TIMEOUT)]);
 
       if (dialogWindow.isDestroyed()) {
         return;

@@ -44,7 +44,10 @@ class General extends React.Component<GeneralProps> {
     category: 'general',
   };
   openRekapturesDir = () => {
-    globalThis.rekap.shell.openRekapturesDir();
+    // Rejects when the folder is gone
+    globalThis.rekap.shell.openRekapturesDir().catch((error: unknown) => {
+      globalThis.rekap.errors.show(error);
+    });
   };
 
   override render() {

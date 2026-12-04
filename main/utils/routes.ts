@@ -7,7 +7,9 @@ export const isDevelopment = !app.isPackaged;
 
 // Set by scripts/develop.mjs to the Vite dev server. Without it, the build in renderer/out
 // is served through the `rekap://app/` protocol (see ./protocol.ts).
-const rendererDevelopmentUrl = process.env.REKAP_RENDERER_URL?.replace(/\/+$/, '');
+// Ignored by a packaged app: whoever launches it must not be able to point the windows (and with
+// them the bridge) at pages of their own.
+const rendererDevelopmentUrl = isDevelopment ? process.env.REKAP_RENDERER_URL?.replace(/\/+$/, '') : undefined;
 
 export const RENDERER_SCHEME = 'rekap';
 export const RENDERER_HOST = 'app';
@@ -47,7 +49,7 @@ export const loadRoute = (window: BrowserWindow, routeName: string) => {
   // Failures (dev server not running, renderer not built) are reported through `did-fail-load`
   window.loadURL(getRouteUrl(routeName)).catch(() => {});
 
-  if (process.env.REKAP_DEVTOOLS) {
+  if (isDevelopment && process.env.REKAP_DEVTOOLS) {
     window.webContents.openDevTools({mode: 'detach'});
   }
 };

@@ -23,8 +23,7 @@ const PluginTitle = ({title, label, onClick}: PluginTitleProps) => (
 );
 
 type PluginProps = {
-  // `macosVersion` is not part of the snapshot main sends, the check is kept for plugins that carry it
-  plugin: PluginInfo & {macosVersion?: string};
+  plugin: PluginInfo;
   checked?: boolean;
   disabled?: boolean;
   onTransitionEnd?: TransitionEventHandler<HTMLDivElement>;

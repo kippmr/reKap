@@ -54,7 +54,7 @@ const on = <Name extends keyof MainEvents>(
   };
 };
 
-ipcRenderer.on(EVENT_CHANNEL, (_, name: string, ...arguments_: unknown[]) => {
+const emit = <Name extends keyof MainEvents>(name: Name, ...arguments_: MainEvents[Name]) => {
   for (const listener of listeners.get(name) ?? []) {
     try {
       listener(...arguments_);
@@ -62,6 +62,10 @@ ipcRenderer.on(EVENT_CHANNEL, (_, name: string, ...arguments_: unknown[]) => {
       console.error(error);
     }
   }
+};
+
+ipcRenderer.on(EVENT_CHANNEL, (_, name: keyof MainEvents, ...arguments_: unknown[]) => {
+  emit(name, ...(arguments_ as MainEvents[typeof name]));
 });
 
 // --- Requests from main that expect an answer ---
@@ -181,6 +185,12 @@ const serializeError = (error: unknown) => {
   return {message: String(error)};
 };
 
+// For the calls the page does not wait for: main shows the error instead of it getting lost
+const reportError = (reason: unknown) => {
+  console.error(reason);
+  invoke('errors.show', serializeError(reason)).catch(() => {});
+};
+
 const api: RekapApi = {
   app: {
     getInfo: () => bootstrap?.app ?? {name: 'reKap', version: '', isDevelopment: false},
@@ -192,8 +202,17 @@ const api: RekapApi = {
     get: key => settings[key],
     getAll: () => ({...settings}),
     set(key, value) {
+      const previousValue = settings[key];
       settings[key] = value;
-      invoke('settings.set', key, value);
+
+      invoke('settings.set', key, value).catch((error: unknown) => {
+        // Main refused the value: unless it was overwritten since, the page gets the old one back
+        if (settings[key] === value) {
+          emit('settings.changed', key, previousValue);
+        }
+
+        reportError(error);
+      });
     },
     onChange: (key, callback) =>
       on('settings.changed', (changedKey, value) => {
@@ -206,8 +225,16 @@ const api: RekapApi = {
   flags: {
     get: key => flags[key],
     set(key, value) {
+      const previousValue = flags[key];
       flags[key] = value;
-      invoke('flags.set', key, value);
+
+      invoke('flags.set', key, value).catch((error: unknown) => {
+        if (flags[key] === value) {
+          flags[key] = previousValue;
+        }
+
+        reportError(error);
+      });
     },
   },
 
@@ -337,7 +364,7 @@ const api: RekapApi = {
   exports: {
     create: async options => invoke('exports.create', options),
     startDrag(exportId) {
-      invoke('exports.startDrag', exportId);
+      invoke('exports.startDrag', exportId).catch(reportError);
     },
     openWindow: async () => invoke('exports.openWindow'),
   },
@@ -359,6 +386,7 @@ const api: RekapApi = {
 
   remoteState: {
     subscribe: async (name, id) => invoke('remoteState.subscribe', name, id),
+    unsubscribe: async (name, id) => invoke('remoteState.unsubscribe', name, id),
     getState: async (name, id) => invoke('remoteState.getState', name, id) as Promise<never>,
     callAction: async (name, action) => invoke('remoteState.callAction', name, action),
     onUpdate: (name, callback) =>

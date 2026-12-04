@@ -120,6 +120,7 @@ export type PluginInfo = {
   link?: string;
   repoUrl: string;
   kapVersion?: string;
+  macosVersion?: string;
   isCompatible: boolean;
   isInstalled: boolean;
   // Installed plugins only
@@ -276,6 +277,7 @@ export type MainMethods = {
   'editor.openEditConfig': (options: {pluginName: string; serviceTitle: string}) => void;
 
   'remoteState.subscribe': (name: string, id?: string) => string[];
+  'remoteState.unsubscribe': (name: string, id?: string) => void;
   'remoteState.getState': (name: string, id?: string) => unknown;
   'remoteState.callAction': (name: string, action: {key: string; data: unknown[]; id?: string}) => unknown;
 
@@ -332,7 +334,8 @@ export type RekapApi = {
 
   // Backed by a cache in the preload: reads are synchronous, writes are applied to the cache
   // immediately and persisted by main. `onChange` also fires for changes made by main or by
-  // another window.
+  // another window. A write main refuses (unknown key, invalid value) is undone in the cache,
+  // `onChange` fires with the previous value and main shows the error.
   settings: {
     get: <Key extends keyof Settings>(key: Key) => Settings[Key];
     getAll: () => Settings;
@@ -506,6 +509,8 @@ export type RekapApi = {
   remoteState: {
     // Resolves with the names of the available actions
     subscribe: (name: string, id?: string) => Promise<string[]>;
+    // Once for every `subscribe`, when the state is no longer shown
+    unsubscribe: (name: string, id?: string) => Promise<void>;
     getState: <State = unknown>(name: string, id?: string) => Promise<State>;
     callAction: (name: string, action: {key: string; data: unknown[]; id?: string}) => Promise<unknown>;
     onUpdate: <State = unknown>(name: string, callback: (update: RemoteStateUpdate<State>) => void) => Unsubscribe;

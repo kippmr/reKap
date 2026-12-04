@@ -106,6 +106,11 @@ export const parseRange = (
     start = Number(match[1]);
 
     if (match[2] !== '') {
+      // A last byte before the first one is not a range at all: the header is ignored
+      if (Number(match[2]) < start) {
+        return undefined;
+      }
+
       end = Math.min(Number(match[2]), size - 1);
     }
   }
@@ -113,9 +118,24 @@ export const parseRange = (
   return start > end || start >= size ? 'invalid' : {start, end};
 };
 
+// `undefined` for malformed percent-encoding
+const decodePathname = (pathname: string) => {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return undefined;
+  }
+};
+
 const serveMedia = async (request: Request) => {
   const url = new URL(request.url);
-  const filePath = path.resolve(decodeURIComponent(url.pathname));
+  const pathname = decodePathname(url.pathname);
+
+  if (pathname === undefined) {
+    return empty(400);
+  }
+
+  const filePath = path.resolve(pathname);
 
   if (url.host !== MEDIA_HOST || !allowedMediaPaths.has(filePath)) {
     return empty(403);
@@ -164,8 +184,14 @@ const serveRenderer = async (request: Request) => {
     return empty(404);
   }
 
+  const pathname = decodePathname(url.pathname);
+
+  if (pathname === undefined) {
+    return empty(400);
+  }
+
   const root = getAppPath('renderer', 'out');
-  let filePath = path.join(root, decodeURIComponent(url.pathname));
+  let filePath = path.join(root, pathname);
 
   if (filePath !== root && !filePath.startsWith(root + path.sep)) {
     return empty(403);

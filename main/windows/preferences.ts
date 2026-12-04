@@ -1,7 +1,7 @@
 import type {BrowserWindow} from 'electron';
 
 import type {PreferencesOptions} from '../common/bridge';
-import {sendEvent, whenWindowReady} from '../utils/ipc';
+import {sendEvent, setWindowArgs, whenWindowReady} from '../utils/ipc';
 import {createWindow} from './create-window';
 import {windowManager} from './manager';
 
@@ -15,6 +15,8 @@ const openPrefsWindow = async (options?: PreferencesWindowOptions) => {
 
   if (prefsWindow) {
     if (options) {
+      // A page that is still loading misses the event: it reads the arguments when its preload runs
+      setWindowArgs(prefsWindow, options);
       sendEvent(prefsWindow, 'preferences.options', options);
     }
 

@@ -37,6 +37,11 @@ const createRemoteStateHook =
           }
         };
 
+        // A subscription that was replaced (the id changed) must not take the actions back
+        if (!isSubscribed) {
+          return;
+        }
+
         actionsRef.current = {
           ...actions,
           refreshState: getState,
@@ -52,8 +57,10 @@ const createRemoteStateHook =
       return () => {
         isSubscribed = false;
         cleanup();
+        // Sent after the `subscribe` above, so main releases exactly this subscription
+        remoteState.unsubscribe(name, id).catch(() => {});
       };
-    }, []);
+    }, [id]);
 
     return {
       ...actionsRef.current,

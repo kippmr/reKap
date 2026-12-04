@@ -65,32 +65,56 @@ export const markWindowReady = (webContents: WebContents) => {
 // How long to wait for the page to call `rekap.window.ready()` after it has loaded. If it never
 // does (for example because it crashed while rendering) the window is shown anyway.
 const READY_TIMEOUT = 3000;
+// The same, counted from the moment the window is waited for: covers a page that neither finishes
+// nor fails loading. Callers keep their window hidden until then, so nobody could close it.
+const LOAD_TIMEOUT = 15_000;
 
 /**
-Resolves when the page has called `rekap.window.ready()`.
+Resolves when the page has called `rekap.window.ready()`, or when it is clear that it never will.
 */
 export const whenWindowReady = async (window: BrowserWindow) =>
   new Promise<void>(resolve => {
-    const record = windows.get(window.webContents.id);
+    const {webContents} = window;
+    const record = windows.get(webContents.id);
 
     if (!record || record.isReady) {
       resolve();
       return;
     }
 
-    record.readyCallbacks.push(resolve);
-    window.once('closed', resolve);
+    const timeouts: NodeJS.Timeout[] = [];
 
-    const startTimeout = () => {
-      setTimeout(() => {
-        if (!window.isDestroyed()) {
-          markWindowReady(window.webContents);
-        }
-      }, READY_TIMEOUT);
+    const done = () => {
+      for (const timeout of timeouts) {
+        clearTimeout(timeout);
+      }
+
+      resolve();
     };
 
-    window.webContents.once('did-finish-load', startTimeout);
-    window.webContents.once('did-fail-load', startTimeout);
+    const giveUp = () => {
+      if (!window.isDestroyed()) {
+        markWindowReady(webContents);
+      }
+    };
+
+    const giveUpIn = (milliseconds: number) => {
+      timeouts.push(setTimeout(giveUp, milliseconds));
+    };
+
+    record.readyCallbacks.push(done);
+    window.once('closed', done);
+
+    giveUpIn(LOAD_TIMEOUT);
+
+    const startTimeout = () => {
+      giveUpIn(READY_TIMEOUT);
+    };
+
+    webContents.once('did-finish-load', startTimeout);
+    webContents.once('did-fail-load', startTimeout);
+    // The renderer process crashed or was killed: the page will not call anything anymore
+    webContents.once('render-process-gone', giveUp);
   });
 
 // Only pages of our own renderer may talk to the bridge

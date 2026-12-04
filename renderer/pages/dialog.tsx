@@ -50,7 +50,8 @@ const Dialog = () => {
 
     const cancelId = data?.cancelId;
 
-    if (cancelId) {
+    // The cancel button is often the first one: index 0
+    if (cancelId !== undefined) {
       const handler = (event: KeyboardEvent) => {
         if (event.code === 'Escape') {
           performAction(cancelId);
