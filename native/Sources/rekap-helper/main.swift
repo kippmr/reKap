@@ -13,6 +13,7 @@ let usage = """
       open-with <file> | --extension <ext> [--icon-size px]
       open-with <file> --app <app url|path|bundle id>
       probe <file>
+      locate <device:inode>...
       thumbnail <file> --out <path.jpg> [--time <sec>] [--max-size N]
       export <in> <out> [--start s] [--end s] [--width W] [--height H] [--fps F]
                         [--codec h264|hevc] [--bitrate bps | --quality 0..1] [--mute]
@@ -35,6 +36,7 @@ func dispatch(_ argv: [String]) async throws {
     case "audio-devices": try AudioDevices.run(rest)
     case "open-with": try await OpenWith.run(rest)
     case "probe": try await Probe.run(rest)
+    case "locate": try Locate.run(rest)
     case "thumbnail": try await Thumbnail.run(rest)
     case "export": try await Export.run(rest)
     case "_synth": try await Synthetic.run(rest)

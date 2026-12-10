@@ -200,6 +200,21 @@ rate files they are the same. `thumbnail` writes JPEG, or PNG when `--out` ends 
 `--max-size` bounds the longer side; it returns exactly the frame shown at `--time` (clamped to
 the duration), and `time` in the result is that frame's timestamp.
 
+## locate
+
+```sh
+rekap-helper locate <device:inode>...
+```
+
+```json
+{"paths":["/Users/me/Desktop/demo.mp4",null]}
+```
+
+Where files are now, from the `dev` and `ino` that `stat` reported for them earlier: a file keeps
+its identity when it is moved or renamed within a volume, including into the Trash. `null` for a
+file that no longer exists (or was copied to another volume, which makes a new file). Used by the
+video history to tell a moved file from a deleted one.
+
 ## export
 
 ```sh
@@ -236,6 +251,7 @@ rekap-helper export <in> <out.mp4> [--start s] [--end s] [--width W] [--height H
 | `Record/PauseTimeline.swift` | capture time to gapless output time |
 | `VideoSettings.swift` | encoder settings shared by record and export |
 | `Export.swift`, `Probe.swift` | export, probe, thumbnail |
+| `Locate.swift` | locate |
 | `Permissions.swift`, `Displays.swift`, `Windows.swift`, `AudioDevices.swift`, `OpenWith.swift`, `Icons.swift` | the small commands |
 | `Synthetic.swift` | hidden test commands, below |
 
