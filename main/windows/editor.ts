@@ -2,9 +2,11 @@ import fs from 'node:fs';
 
 import {dialog, type BrowserWindow} from 'electron';
 
-import type {EditorWindowState} from '../common/types';
+import {Format, type EditorWindowState} from '../common/types';
 import {MenuItemId} from '../menus/utils';
+import {probeVideo} from '../utils/probe';
 import type {Video} from '../video';
+import {addSavedVideo} from '../video-history';
 import {windowManager} from './manager';
 import RekapWindow from './rekap-window';
 
@@ -130,6 +132,22 @@ const saveOriginal = async (video: Video, window: BrowserWindow) => {
 
   if (filePath) {
     await fs.promises.copyFile(video.filePath, filePath, fs.constants.COPYFILE_FICLONE);
+
+    try {
+      const {width, height, fps, duration} = await probeVideo(filePath);
+      await addSavedVideo({
+        filePath,
+        format: Format.mp4,
+        width,
+        height,
+        fps: Math.round(fps),
+        duration,
+        source: {filePath: video.filePath, time: 0},
+      });
+    } catch (error) {
+      // The file itself was saved
+      console.warn('Could not add the recording to the video history', error);
+    }
   }
 };
 

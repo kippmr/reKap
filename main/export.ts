@@ -15,6 +15,7 @@ import {isCancelError} from './utils/cancelable';
 import {showError} from './utils/errors';
 import {prettifyFormat} from './utils/formats';
 import {Video} from './video';
+import {addSavedVideo} from './video-history';
 import {windowManager} from './windows/manager';
 
 export type ExportOptions = {
@@ -205,6 +206,7 @@ export default class Export extends EventEmitter<ExportEvents> {
       this.status = ExportStatus.completed;
       this.text = 'Export completed';
       this.emit('updated', this.data);
+      this.addToVideoHistory();
     } catch (error) {
       if (!signal.aborted) {
         this.captureError(error as Error);
@@ -245,6 +247,30 @@ export default class Export extends EventEmitter<ExportEvents> {
     this.text = '';
     this.start();
     this.emit('updated', this.data);
+  };
+
+  // “Save to Disk” left a file of the user's own behind: the video history lists it
+  private readonly addToVideoHistory = () => {
+    const targetFilePath = this.options.extras.targetFilePath as string | undefined;
+
+    if (!targetFilePath) {
+      return;
+    }
+
+    const {width, height, fps, startTime, endTime} = this.conversionOptions;
+
+    addSavedVideo({
+      filePath: targetFilePath,
+      format: this.format,
+      width,
+      height,
+      fps,
+      duration: Math.max(0, endTime - startTime),
+      source: {filePath: this.video.filePath, time: startTime},
+    }).catch((error: unknown) => {
+      // The export itself succeeded
+      console.warn('Could not add the export to the video history', error);
+    });
   };
 
   private readonly captureError = (error: Error, fromConversion = false) => {
