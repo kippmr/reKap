@@ -1,11 +1,11 @@
 import {clsx} from 'clsx';
 import {useEffect, useState} from 'react';
 
-import Categories from '../components/preferences/categories';
-import PreferencesNavigation from '../components/preferences/navigation';
-import WindowHeader from '../components/window-header';
-import PreferencesContainer from '../containers/preferences';
-import {Provider} from '../utils/store';
+import {NativeWindow, SegmentedControl} from '../components/native';
+import General from '../components/preferences/general';
+import Plugins from '../components/preferences/plugins';
+import PreferencesContainer, {preferencesCategories} from '../containers/preferences';
+import {Provider, useSelector} from '../utils/store';
 
 import './preferences.css';
 
@@ -14,6 +14,10 @@ const containers = [preferencesContainer];
 
 const PreferencesPage = () => {
   const [overlay, setOverlay] = useState(false);
+  const {category, isMounted} = useSelector(preferencesContainer, state => ({
+    category: state.category,
+    isMounted: state.isMounted,
+  }));
 
   useEffect(() => {
     const {preferences} = globalThis.rekap;
@@ -29,16 +33,33 @@ const PreferencesPage = () => {
     return preferences.onOptions(preferencesContainer.setNavigation);
   }, []);
 
+  useEffect(() => {
+    if (isMounted) {
+      // The settings are available synchronously: show the window as soon as they are painted
+      requestAnimationFrame(() => {
+        globalThis.rekap.window.ready();
+      });
+    }
+  }, [isMounted]);
+
   return (
-    <div className="cover-window">
+    <Provider inject={containers}>
+      <NativeWindow
+        center={
+          <SegmentedControl
+            label="Preferences"
+            appearance="glass"
+            segments={preferencesCategories}
+            value={category}
+            onChange={preferencesContainer.selectCategory}
+          />
+        }
+      >
+        {isMounted && (category === 'plugins' ? <Plugins /> : <General />)}
+      </NativeWindow>
+      {/* Dims the window while a plugin's configuration is open as a sheet */}
       <div className={clsx('overlay', {active: overlay})} />
-      <Provider inject={containers}>
-        <WindowHeader title="Preferences">
-          <PreferencesNavigation />
-        </WindowHeader>
-        <Categories />
-      </Provider>
-    </div>
+    </Provider>
   );
 };
 

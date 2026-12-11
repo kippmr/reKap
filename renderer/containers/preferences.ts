@@ -5,9 +5,28 @@ import {Store} from '../utils/store';
 
 type Target = NonNullable<PreferencesOptions['target']>;
 
+// The panes of the window and the tabs of the plugins pane, in the order they are shown
+export const preferencesCategories = [
+  {value: 'general', label: 'General'},
+  {value: 'plugins', label: 'Plugins'},
+] as const;
+
+export const pluginsTabs = [
+  {value: 'discover', label: 'Discover'},
+  {value: 'installed', label: 'Installed'},
+] as const;
+
+export type PreferencesCategory = (typeof preferencesCategories)[number]['value'];
+export type PluginsTab = (typeof pluginsTabs)[number]['value'];
+
+// Navigation requests come from outside (deep links): anything unknown is ignored
+const asCategory = (value: string | undefined) =>
+  preferencesCategories.find(category => category.value === value)?.value;
+const asTab = (value: string | undefined) => pluginsTabs.find(tab => tab.value === value)?.value;
+
 export type PreferencesState = {
-  category: string;
-  tab: string;
+  category: PreferencesCategory;
+  tab: PluginsTab;
   isMounted: boolean;
   openOnStartup?: boolean;
   pluginsInstalled?: PluginInfo[];
@@ -101,13 +120,16 @@ export default class PreferencesContainer extends Store<PreferencesState> {
     this.setState(updates);
   };
 
-  scrollIntoView = (tabId: string, pluginId: string) => {
-    const plugin = document.querySelector(`#${CSS.escape(tabId)} #${CSS.escape(pluginId)}`)?.parentElement;
+  // Shows the plugins pane with the row of a plugin in view
+  revealPlugin = (name: string, tab: PluginsTab = this.state.tab) => {
+    this.setState({category: 'plugins', tab});
 
-    plugin?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-      inline: 'nearest',
+    // Once the pane is rendered
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-row="${CSS.escape(name)}"]`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
     });
   };
 
@@ -117,11 +139,9 @@ export default class PreferencesContainer extends Store<PreferencesState> {
 
     if (target.action === 'install') {
       if (isInstalled) {
-        this.scrollIntoView(this.state.tab, target.name);
-        this.setState({category: 'plugins'});
+        this.revealPlugin(target.name);
       } else if (isFromNpm) {
-        this.scrollIntoView('discover', target.name);
-        this.setState({category: 'plugins', tab: 'discover'});
+        this.revealPlugin(target.name, 'discover');
 
         const {response} = await globalThis.rekap.dialog.showMessageBox({
           type: 'question',
@@ -154,8 +174,8 @@ export default class PreferencesContainer extends Store<PreferencesState> {
       }
     } else {
       this.setState({
-        category: category ?? this.state.category,
-        tab: tab ?? this.state.tab,
+        category: asCategory(category) ?? this.state.category,
+        tab: asTab(tab) ?? this.state.tab,
       });
     }
   };
@@ -248,8 +268,7 @@ export default class PreferencesContainer extends Store<PreferencesState> {
   };
 
   openPluginsConfig = async (name: string) => {
-    this.scrollIntoView('installed', name);
-    this.setState({category: 'plugins'});
+    this.revealPlugin(name);
     this.setOverlay(true);
 
     try {
@@ -265,11 +284,11 @@ export default class PreferencesContainer extends Store<PreferencesState> {
     globalThis.rekap.plugins.openFolder();
   };
 
-  selectCategory = (category: string) => {
+  selectCategory = (category: PreferencesCategory) => {
     this.setState({category});
   };
 
-  selectTab = (tab: string) => {
+  selectTab = (tab: PluginsTab) => {
     this.setState({tab});
   };
 

@@ -1,18 +1,18 @@
+/* Uses the `--mac-*` tokens of styles/native.css, which every window loads */
 .key {
-  color: var(--title-color);
   display: flex;
   justify-content: center;
   align-items: center;
-  font-weight: 500;
-  font-size: 12px;
-  background: var(--shortcut-key-background);
-  border-radius: 4px 4px 4px 4px;
-  border: 1px solid var(--shortcut-key-border);
+  min-width: 20px;
   height: 20px;
   padding: 0 5px;
   margin-right: 2px;
-  box-sizing: border-box;
-  box-shadow: var(--shortcut-box-shadow);
+  border-radius: 6px;
+  background: var(--mac-knob);
+  box-shadow: var(--mac-knob-shadow);
+  color: light-dark(rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.88));
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .shortcut-input {
@@ -24,21 +24,22 @@
 
 .dropdown {
   cursor: default;
+  display: flex;
+  align-items: center;
 }
 
 .box {
   position: relative;
-  padding: 1px 1px;
-  background: var(--input-background-color);
-  border-radius: 3px;
-  border: 1px solid var(--input-border-color);
-  min-width: 96px;
-  cursor: text;
   display: flex;
-  height: 24px;
-  box-sizing: border-box;
   justify-content: space-between;
   align-items: center;
+  min-width: 104px;
+  height: 26px;
+  padding: 0 2px 0 3px;
+  border-radius: 13px;
+  background: var(--mac-fill);
+  cursor: text;
+  transition: box-shadow 0.12s ease;
 }
 
 .key-container {
@@ -46,7 +47,7 @@
 }
 
 .box:focus-within {
-  border-color: var(--input-focus-border-color);
+  box-shadow: var(--mac-focus-ring);
 }
 
 .input {
@@ -55,32 +56,33 @@
   outline: none !important;
   border: none;
   background: transparent;
-  color: var(--title-color);
+  color: var(--mac-label);
 }
 
 .invalid:focus-within {
-  border-color: red;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mac-red) 45%, transparent);
 }
 
 .clear {
+  --icon-color: var(--mac-label-secondary);
   display: inline-flex;
   justify-content: center;
   align-items: center;
-  background: var(--input-background-color);
-  border-radius: 3px 3px 3px 3px;
-  padding: 1px 3px;
-  border: 1px solid var(--input-border-color);
-  margin-left: 8px;
-  width: 24px;
-  height: 24px;
-  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  border-radius: 13px;
+  background: var(--mac-fill);
   outline: none;
 }
 
-.clear:focus {
-  border-color: var(--rekap);
+.clear:focus-visible {
+  box-shadow: var(--mac-focus-ring);
 }
 
 .clear:hover {
-  --icon-color: var(--navigation-item-hover-color);
+  --icon-color: var(--mac-label);
+  background: var(--mac-fill-hover);
 }

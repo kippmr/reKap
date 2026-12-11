@@ -1,0 +1,23 @@
+.tabs {
+  display: flex;
+  justify-content: center;
+}
+
+.title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.version {
+  font-size: var(--mac-font-size-small);
+  font-weight: 400;
+  color: var(--mac-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.unsupported {
+  display: flex;
+  color: var(--mac-red);
+}

@@ -4,6 +4,7 @@ import type {PreferencesOptions} from '../common/bridge';
 import {sendEvent, setWindowArgs, whenWindowReady} from '../utils/ipc';
 import {createWindow} from './create-window';
 import {windowManager} from './manager';
+import {nativeWindowOptions, setupNativeWindow} from './native-window';
 
 let prefsWindow: BrowserWindow | undefined;
 let readyPromise: Promise<void> | undefined;
@@ -29,16 +30,8 @@ const openPrefsWindow = async (options?: PreferencesWindowOptions) => {
     'preferences',
     {
       title: 'Preferences',
-      width: 480,
-      height: 480,
-      resizable: false,
+      ...nativeWindowOptions({width: 600, height: 640}),
       minimizable: false,
-      maximizable: false,
-      fullscreenable: false,
-      titleBarStyle: 'hiddenInset',
-      frame: false,
-      transparent: true,
-      vibrancy: 'window',
     },
     {
       // The page reads this with `rekap.preferences.getInitialOptions()`
@@ -48,8 +41,7 @@ const openPrefsWindow = async (options?: PreferencesWindowOptions) => {
 
   prefsWindow = window;
 
-  const titlebarHeight = 85;
-  window.setSheetOffset(titlebarHeight);
+  setupNativeWindow(window);
 
   window.on('close', () => {
     if (prefsWindow !== window) {
