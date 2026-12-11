@@ -7,5 +7,5 @@
   "arrowParens": "avoid",
   "trailingComma": "all",
   "experimentalSortImports": {},
-  "ignorePatterns": ["dist", "dist-js", "native", "renderer/out", "pnpm-lock.yaml", "test/fixtures"]
+  "ignorePatterns": ["dist", "native", "renderer/out", "pnpm-lock.yaml"]
 }

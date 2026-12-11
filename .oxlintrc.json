@@ -19,7 +19,7 @@
       "version": "19"
     }
   },
-  "ignorePatterns": ["dist", "dist-js", "native", "renderer/out"],
+  "ignorePatterns": ["dist", "native", "renderer/out"],
   "rules": {
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": "off",
@@ -33,14 +33,5 @@
     "react/exhaustive-effect-dependencies": "off",
     "react/memo-dependencies": "off",
     "react/set-state-in-effect": "off"
-  },
-  "overrides": [
-    {
-      "files": ["test/**"],
-      "rules": {
-        "typescript/no-extraneous-class": "off",
-        "typescript/unbound-method": "off"
-      }
-    }
-  ]
+  }
 }
