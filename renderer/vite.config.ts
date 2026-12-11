@@ -8,7 +8,7 @@ const renderer = import.meta.dirname;
 // One HTML entry per window (renderer/windows/<name>/index.html): each window only loads the code
 // and styles of its own page, the rest is shared chunks. Main loads them as `rekap://app/<name>/`
 // (or from the dev server), see main/utils/routes.ts.
-const windows = ['cropper', 'editor', 'exports', 'history', 'preferences', 'config', 'dialog'];
+const windows = ['editor', 'exports', 'history', 'preferences', 'config', 'dialog'];
 
 // The dev server needs what the packaged app must not allow: the inline React Refresh preamble and
 // the HMR websocket. The policy of the built pages is set by main/utils/protocol.ts.
@@ -42,7 +42,7 @@ export default defineConfig({
   build: {
     outDir: path.join(renderer, 'out'),
     emptyOutDir: true,
-    // Electron 45
+    // What the pages were written for. The WebKit of macOS 27, which shows them, has all of it.
     target: 'chrome156',
     modulePreload: {polyfill: false},
     rolldownOptions: {
