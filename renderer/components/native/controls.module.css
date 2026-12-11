@@ -1,0 +1,282 @@
+/* --- Switch --- */
+
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--mac-fill-pressed);
+  outline: none;
+  transition: background-color 0.2s ease;
+}
+
+.switch[aria-checked='true'] {
+  background: var(--mac-accent);
+}
+
+.switch:focus-visible {
+  box-shadow: var(--mac-focus-ring);
+}
+
+.switch:disabled:not(.loading) {
+  opacity: 0.45;
+}
+
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--mac-knob);
+  box-shadow: var(--mac-knob-shadow);
+  /* Only the position animates: its end is what `onTransitionEnd` reports */
+  transition: transform 0.22s var(--mac-ease);
+}
+
+.switch[aria-checked='true'] .knob {
+  background: #fff;
+  transform: translateX(12px);
+}
+
+.switch:active:not(:disabled) .knob {
+  width: 28px;
+}
+
+.switch[aria-checked='true']:active:not(:disabled) .knob {
+  transform: translateX(10px);
+}
+
+/* A ring that turns inside the knob while the change is applied */
+.loading .knob::after {
+  content: '';
+  position: absolute;
+  inset: 4px 7px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.18);
+  border-top-color: rgba(0, 0, 0, 0.6);
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* --- Buttons --- */
+
+.button {
+  height: var(--mac-control-height);
+  padding: 0 12px;
+  border: none;
+  border-radius: calc(var(--mac-control-height) / 2);
+  background: var(--mac-fill);
+  color: var(--mac-label);
+  font-family: var(--mac-font);
+  font-size: var(--mac-font-size);
+  font-weight: 500;
+  white-space: nowrap;
+  outline: none;
+  transition: background-color 0.12s ease;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--mac-fill-hover);
+}
+
+.button:active:not(:disabled) {
+  background: var(--mac-fill-pressed);
+}
+
+.button:focus-visible {
+  box-shadow: var(--mac-focus-ring);
+}
+
+.button:disabled {
+  color: var(--mac-label-tertiary);
+}
+
+.prominent,
+.prominent:hover:not(:disabled) {
+  background: var(--mac-accent);
+  color: var(--mac-on-accent);
+}
+
+.prominent:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.prominent:active:not(:disabled) {
+  background: var(--mac-accent);
+  filter: brightness(0.92);
+}
+
+.pop-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 220px;
+  padding: 0 6px 0 12px;
+}
+
+.pop-up-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pop-up-chevron {
+  flex-shrink: 0;
+  color: var(--mac-label-secondary);
+}
+
+.icon-button {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 13px;
+  background: none;
+  color: var(--mac-label-secondary);
+  outline: none;
+  transition: background-color 0.12s ease;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--mac-fill);
+  color: var(--mac-label);
+}
+
+.icon-button:active:not(:disabled) {
+  background: var(--mac-fill-pressed);
+}
+
+.icon-button:focus-visible {
+  box-shadow: var(--mac-focus-ring);
+}
+
+.icon-button:disabled {
+  color: var(--mac-label-tertiary);
+}
+
+.warning,
+.warning:hover:not(:disabled) {
+  color: var(--mac-orange);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--mac-accent);
+  font: inherit;
+  text-align: left;
+  outline: none;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  border-radius: 3px;
+  box-shadow: var(--mac-focus-ring);
+}
+
+/* --- Fields --- */
+
+.text-field,
+.color-well {
+  height: var(--mac-control-height);
+  border: none;
+  border-radius: 8px;
+  background: var(--mac-fill);
+  color: var(--mac-label);
+  font-family: var(--mac-font);
+  font-size: var(--mac-font-size);
+  outline: none;
+  transition:
+    background-color 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.text-field {
+  box-sizing: border-box;
+  padding: 0 9px;
+  user-select: text;
+}
+
+.text-field::placeholder {
+  color: var(--mac-label-tertiary);
+}
+
+.fill {
+  width: 100%;
+}
+
+.short {
+  width: 96px;
+}
+
+.text-field:focus,
+.color-well:focus-within {
+  box-shadow: var(--mac-focus-ring);
+}
+
+.text-field[aria-invalid],
+.color-well[aria-invalid] {
+  background: color-mix(in srgb, var(--mac-red) 12%, transparent);
+}
+
+.text-field[aria-invalid]:focus,
+.color-well[aria-invalid]:focus-within {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mac-red) 45%, transparent);
+}
+
+.color-well {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px 0 5px;
+}
+
+.swatch {
+  position: relative;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px var(--mac-label-tertiary);
+}
+
+/* Invisible, over the swatch: clicking it opens the colour panel */
+.swatch-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  opacity: 0;
+}
+
+.color-code {
+  width: 7ch;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}

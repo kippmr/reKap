@@ -1,0 +1,91 @@
+.sheet {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--mac-window);
+  color: var(--mac-label);
+  font-family: var(--mac-font);
+  font-size: var(--mac-font-size);
+  line-height: 16px;
+  letter-spacing: 0;
+  cursor: default;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.header,
+.footer {
+  flex-shrink: 0;
+  transition: box-shadow 0.2s ease;
+}
+
+.header {
+  padding: 18px 20px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.header[data-edge] {
+  box-shadow: 0 0.5px 0 var(--mac-separator);
+}
+
+.titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subtitle {
+  font-size: var(--mac-font-size-small);
+  line-height: 14px;
+  color: var(--mac-label-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navigation {
+  display: flex;
+  justify-content: center;
+  /* More views than fit: the control scrolls sideways */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding: 12px 0;
+}
+
+.footer {
+  padding: 12px 20px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.footer[data-edge] {
+  box-shadow: 0 -0.5px 0 var(--mac-separator);
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

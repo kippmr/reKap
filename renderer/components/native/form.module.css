@@ -1,0 +1,128 @@
+.form {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.introduction {
+  margin: 0 12px -8px;
+  color: var(--mac-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 6px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: var(--mac-font-size);
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--mac-label-secondary);
+}
+
+.group {
+  border-radius: var(--mac-group-radius);
+  background: var(--mac-group);
+  box-shadow: 0 0 0 0.5px var(--mac-group-border);
+  /* Rows are clipped to the rounded corners */
+  overflow: hidden;
+}
+
+/* Hairlines between rows, not around the group. Inset like the text, as in System Settings. */
+.group > * + * {
+  position: relative;
+}
+
+.group > * + *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 0.5px;
+  background: var(--mac-separator);
+  pointer-events: none;
+}
+
+.section-footer {
+  padding: 6px 12px 0;
+  font-size: var(--mac-font-size-small);
+  line-height: 14px;
+  color: var(--mac-label-secondary);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 9px 14px;
+}
+
+.indented {
+  padding-left: 34px;
+}
+
+.group > .indented::before {
+  left: 34px;
+}
+
+.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.stacked .row-control > * {
+  flex: 1;
+}
+
+.row-leading {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-label {
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.row-description {
+  margin-top: 2px;
+  font-size: var(--mac-font-size-small);
+  line-height: 14px;
+  color: var(--mac-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.row-error {
+  margin-top: 2px;
+  font-size: var(--mac-font-size-small);
+  line-height: 14px;
+  color: var(--mac-red);
+}
+
+.row-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.disabled .row-text {
+  opacity: 0.45;
+}

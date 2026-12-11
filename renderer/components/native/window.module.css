@@ -1,0 +1,128 @@
+.window {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--mac-window);
+  color: var(--mac-label);
+  font-family: var(--mac-font);
+  font-size: var(--mac-font-size);
+  line-height: 16px;
+  letter-spacing: 0;
+  cursor: default;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.content {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  padding-top: var(--toolbar-height);
+  /* What is scrolled into view (keyboard selection) stops below the toolbar */
+  scroll-padding-top: calc(var(--toolbar-height) + 8px);
+  scroll-padding-bottom: 12px;
+}
+
+.toolbar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--toolbar-height);
+  display: grid;
+  /* The middle items are centred in the window whatever is on either side */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  transition:
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+/* Scroll edge: content under the toolbar is blurred, with one continuous line below the items */
+.toolbar[data-scrolled] {
+  background-color: var(--mac-toolbar-scrolled);
+  backdrop-filter: var(--mac-glass-filter);
+  box-shadow: 0 0.5px 0 var(--mac-separator);
+}
+
+.side {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.leading {
+  grid-column: 1;
+}
+
+.center {
+  grid-column: 2;
+}
+
+.trailing {
+  grid-column: 3;
+}
+
+.items {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.drag,
+.window-buttons,
+.edge,
+.titles {
+  -webkit-app-region: drag;
+}
+
+.drag {
+  flex: 1;
+  min-width: 8px;
+}
+
+/* The system draws the window buttons here */
+.window-buttons {
+  width: var(--window-buttons-width);
+  flex-shrink: 0;
+}
+
+.edge {
+  width: 14px;
+  flex-shrink: 0;
+}
+
+.titles {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding-right: 12px;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subtitle {
+  font-size: var(--mac-font-size-small);
+  line-height: 14px;
+  color: var(--mac-label-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A window in the background steps back, like the system's own */
+.window[data-inactive] .toolbar {
+  color: var(--mac-label-secondary);
+}
+
+.window[data-inactive] .title {
+  color: var(--mac-label-secondary);
+}

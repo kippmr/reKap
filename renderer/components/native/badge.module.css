@@ -1,0 +1,40 @@
+.badge {
+  --badge-color: var(--mac-label-secondary);
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 5px;
+  /* A container with a background of its own (a selected row) sets `--badge-foreground` and `--badge-background` */
+  background: var(--badge-background, color-mix(in srgb, var(--badge-color) 15%, transparent));
+  color: var(--badge-foreground, var(--badge-color));
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.badge[data-tone='blue'] {
+  --badge-color: var(--mac-blue);
+}
+
+.badge[data-tone='purple'] {
+  --badge-color: var(--mac-purple);
+}
+
+.badge[data-tone='pink'] {
+  --badge-color: var(--mac-pink);
+}
+
+.badge[data-tone='orange'] {
+  --badge-color: var(--mac-orange);
+}
+
+.badge[data-tone='green'] {
+  --badge-color: var(--mac-green);
+}
+
+.badge[data-tone='teal'] {
+  --badge-color: var(--mac-teal);
+}

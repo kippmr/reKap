@@ -1,0 +1,68 @@
+/*
+Design tokens of the macOS 27 look, used by components/native (the preferences and video history
+windows are built from those). Everything is prefixed `--mac-`. Light and dark follow the system
+through `light-dark()` (`color-scheme` is set in ./global.css); `--accent` is the system accent
+colour, set by utils/mount.tsx.
+
+`--mac-window` has to match WINDOW_BACKGROUND in common/native-chrome.ts, which main uses as the
+window's own background.
+*/
+:root {
+  --mac-accent: var(--accent, #007aff);
+  --mac-on-accent: #fff;
+
+  --mac-window: light-dark(#f3f3f5, #1c1c1e);
+
+  /* Text, strongest to faintest */
+  --mac-label: light-dark(rgba(0, 0, 0, 0.88), rgba(255, 255, 255, 0.9));
+  --mac-label-secondary: light-dark(rgba(0, 0, 0, 0.52), rgba(255, 255, 255, 0.56));
+  --mac-label-tertiary: light-dark(rgba(0, 0, 0, 0.3), rgba(255, 255, 255, 0.3));
+
+  --mac-separator: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.1));
+
+  /* Grouped content: the rounded boxes of a form or list */
+  --mac-group: light-dark(#fff, rgba(255, 255, 255, 0.055));
+  --mac-group-border: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.07));
+  --mac-group-radius: 14px;
+
+  /* Controls: neutral fills that sit on a group or on the window */
+  --mac-fill: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.1));
+  --mac-fill-hover: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.14));
+  --mac-fill-pressed: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.2));
+  --mac-row-hover: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.045));
+  --mac-selection-inactive: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.13));
+  --mac-control-height: 26px;
+
+  /* Glass: toolbar items and the toolbar itself once content scrolls under it */
+  --mac-glass: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.09));
+  --mac-glass-hover: light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.15));
+  --mac-glass-pressed: light-dark(rgba(232, 232, 236, 0.95), rgba(255, 255, 255, 0.22));
+  --mac-glass-shadow:
+    0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1)), 0 1px 2px rgba(0, 0, 0, 0.06),
+    0 4px 12px rgba(0, 0, 0, 0.05);
+  --mac-glass-edge: inset 0 0.5px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.14));
+  --mac-glass-filter: blur(24px) saturate(180%);
+  --mac-toolbar-scrolled: light-dark(rgba(243, 243, 245, 0.72), rgba(28, 28, 30, 0.68));
+
+  /* The knob of a switch, the selected segment of a segmented control */
+  --mac-knob: light-dark(#fff, #d6d6d8);
+  --mac-knob-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.18);
+  --mac-segment: light-dark(#fff, rgba(255, 255, 255, 0.2));
+
+  --mac-red: light-dark(#ff3b30, #ff453a);
+  --mac-orange: light-dark(#f08c00, #ff9f0a);
+  --mac-green: light-dark(#28a745, #30d158);
+  --mac-teal: light-dark(#0e9aa7, #40c8e0);
+  --mac-blue: light-dark(#007aff, #0a84ff);
+  --mac-purple: light-dark(#9b4de0, #bf5af2);
+  --mac-pink: light-dark(#e63a6f, #ff375f);
+
+  --mac-focus-ring: 0 0 0 3px color-mix(in srgb, var(--mac-accent) 45%, transparent);
+
+  --mac-font: system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  /* Body 13, footnote 11, as on macOS */
+  --mac-font-size: 13px;
+  --mac-font-size-small: 11px;
+
+  --mac-ease: cubic-bezier(0.3, 0.7, 0.2, 1);
+}

@@ -1,0 +1,93 @@
+/* The material of everything that floats in a toolbar */
+.glass {
+  height: 30px;
+  border: none;
+  border-radius: 15px;
+  background: var(--mac-glass);
+  backdrop-filter: var(--mac-glass-filter);
+  box-shadow: var(--mac-glass-shadow), var(--mac-glass-edge);
+  color: var(--mac-label);
+  font: inherit;
+  outline: none;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.2s var(--mac-ease);
+}
+
+.button {
+  width: 30px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mac-label-secondary);
+}
+
+.button:hover:not(:disabled) {
+  background: var(--mac-glass-hover);
+  color: var(--mac-label);
+}
+
+.button:active:not(:disabled) {
+  background: var(--mac-glass-pressed);
+  transform: scale(0.94);
+}
+
+.button:disabled {
+  color: var(--mac-label-tertiary);
+}
+
+.button:focus-visible {
+  box-shadow: var(--mac-glass-shadow), var(--mac-focus-ring);
+}
+
+.search {
+  width: 176px;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: text;
+}
+
+.search:focus-within {
+  background: var(--mac-glass-hover);
+  box-shadow: var(--mac-glass-shadow), var(--mac-focus-ring);
+}
+
+.search-symbol {
+  flex-shrink: 0;
+  color: var(--mac-label-secondary);
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--mac-label);
+  font: inherit;
+  user-select: text;
+}
+
+.search-input::placeholder {
+  color: var(--mac-label-tertiary);
+}
+
+.search-clear {
+  --symbol-knockout: var(--mac-window);
+  flex-shrink: 0;
+  display: flex;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--mac-label-tertiary);
+  outline: none;
+}
+
+.search-clear:hover {
+  color: var(--mac-label-secondary);
+}
