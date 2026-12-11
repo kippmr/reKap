@@ -1,0 +1,9 @@
+.list {
+  outline: none;
+}
+
+.count {
+  font-size: var(--mac-font-size-small);
+  color: var(--mac-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}

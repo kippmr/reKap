@@ -54,6 +54,13 @@ export const getExportHistoryMenuItem = () => ({
   id: MenuItemId.exportHistory,
 });
 
+export const getVideoHistoryMenuItem = () => ({
+  id: MenuItemId.videoHistory,
+  label: 'Video History',
+  accelerator: 'Command+Y',
+  click: async () => windowManager.history?.open(),
+});
+
 export const getSendFeedbackMenuItem = () => ({
   id: MenuItemId.sendFeedback,
   label: 'Send Feedback…',

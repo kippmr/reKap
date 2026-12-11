@@ -35,6 +35,11 @@ export type ExportsManager = {
   get: () => BrowserWindow | undefined;
 };
 
+export type HistoryManager = {
+  open: () => Promise<BrowserWindow>;
+  get: () => BrowserWindow | undefined;
+};
+
 export type PreferencesManager = {
   open: (options?: PreferencesWindowOptions) => Promise<BrowserWindow | undefined>;
   close: () => void;
@@ -46,6 +51,7 @@ export class WindowManager {
   config?: ConfigManager;
   dialog?: DialogManager;
   exports?: ExportsManager;
+  history?: HistoryManager;
   preferences?: PreferencesManager;
 
   setEditor = (editorManager: EditorManager) => {
@@ -66,6 +72,10 @@ export class WindowManager {
 
   setExports = (exportsManager: ExportsManager) => {
     this.exports = exportsManager;
+  };
+
+  setHistory = (historyManager: HistoryManager) => {
+    this.history = historyManager;
   };
 
   setPreferences = (preferencesManager: PreferencesManager) => {

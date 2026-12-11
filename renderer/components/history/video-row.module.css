@@ -1,0 +1,205 @@
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  /* Inset from the group, so hover and selection are rounded shapes of their own */
+  margin: 4px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 10px;
+  outline: none;
+  /* Scrolled into view by the keyboard with room to spare */
+  scroll-margin: 4px;
+}
+
+/* The hairline of the group, in the middle of the gap between two rows */
+.row.row::before {
+  top: -4.25px;
+  left: 10px;
+  right: 10px;
+}
+
+.row:hover {
+  background: var(--mac-row-hover);
+}
+
+/* Selection: the accent colour in the window the user works in, grey in a background window */
+.selected,
+.selected:hover {
+  background: var(--mac-selection-inactive);
+}
+
+/* `data-emphasized` is set by ./video-list.tsx while the list has the keyboard */
+[data-emphasized] > * > .selected,
+[data-emphasized] .selected {
+  --mac-label: #fff;
+  --mac-label-secondary: rgba(255, 255, 255, 0.78);
+  --mac-label-tertiary: rgba(255, 255, 255, 0.6);
+  --mac-fill: rgba(255, 255, 255, 0.2);
+  --mac-fill-pressed: rgba(255, 255, 255, 0.3);
+  --mac-orange: #fff;
+  --badge-foreground: #fff;
+  --badge-background: rgba(255, 255, 255, 0.22);
+  background: var(--mac-accent);
+  color: var(--mac-label);
+}
+
+.thumbnail {
+  position: relative;
+  flex-shrink: 0;
+  width: 96px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--mac-fill);
+  box-shadow: 0 0 0 0.5px var(--mac-group-border);
+  overflow: hidden;
+}
+
+/* The whole frame, whatever its shape: a tall recording is not cropped to a sliver */
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.placeholder {
+  color: var(--mac-label-tertiary);
+}
+
+.duration {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+}
+
+.details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.name {
+  display: flex;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+/* A long name loses its middle to the ellipsis, never its extension */
+.stem {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.extension {
+  flex-shrink: 0;
+  color: var(--mac-label-secondary);
+  font-weight: 400;
+}
+
+.metadata {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--mac-font-size-small);
+  line-height: 16px;
+  color: var(--mac-label-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.metadata > :first-child {
+  margin-right: 2px;
+}
+
+.dot {
+  color: var(--mac-label-tertiary);
+}
+
+.location {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--mac-font-size-small);
+  line-height: 14px;
+  color: var(--mac-label-secondary);
+}
+
+.location > svg {
+  flex-shrink: 0;
+}
+
+.path {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A long path is cut at its start: the folder the file is in stays readable */
+.from-start {
+  direction: rtl;
+  text-align: left;
+}
+
+.unavailable {
+  color: var(--mac-orange);
+  font-weight: 500;
+}
+
+.trailing {
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.time {
+  font-size: var(--mac-font-size-small);
+  line-height: 16px;
+  color: var(--mac-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  gap: 2px;
+  margin-right: -4px;
+}
+
+/* The actions only show up on the row being pointed at or selected */
+.action {
+  opacity: 0;
+}
+
+.row:hover .action,
+.selected .action,
+.action:focus-visible {
+  opacity: 1;
+}
+
+/* Gone from where it was saved: everything but the explanation steps back */
+.disabled .thumbnail,
+.disabled .name,
+.disabled .metadata,
+.disabled .time {
+  opacity: 0.45;
+}
+
+.disabled .image {
+  filter: grayscale(1);
+}

@@ -6,6 +6,7 @@ import {
   getOpenFileMenuItem,
   getPreferencesMenuItem,
   getSendFeedbackMenuItem,
+  getVideoHistoryMenuItem,
 } from './common';
 import {MenuItemId, type MenuOptions} from './utils';
 
@@ -59,6 +60,7 @@ export const defaultApplicationMenu = (): MenuOptions => [
       {
         type: 'separator',
       },
+      getVideoHistoryMenuItem(),
       getExportHistoryMenuItem(),
       {
         type: 'separator',

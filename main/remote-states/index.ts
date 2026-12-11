@@ -4,6 +4,7 @@ import editorOptions, {name as editorOptionsName} from './editor-options';
 import exportsState, {name as exportsName} from './exports';
 import exportsList, {name as exportsListName} from './exports-list';
 import setupRemoteState, {type RemoteStateInstance} from './setup-remote-state';
+import videoHistory, {name as videoHistoryName} from './video-history';
 
 // Each remote state lives in main and is mirrored into the pages that subscribe to it through
 // `rekap.remoteState` (see renderer/hooks/use-remote-state).
@@ -13,6 +14,7 @@ export const setupRemoteStates = () => {
   remoteStates.set(editorOptionsName, setupRemoteState(editorOptionsName, editorOptions as any));
   remoteStates.set(exportsName, setupRemoteState(exportsName, exportsState as any));
   remoteStates.set(exportsListName, setupRemoteState(exportsListName, exportsList as any));
+  remoteStates.set(videoHistoryName, setupRemoteState(videoHistoryName, videoHistory as any));
 };
 
 const getRemoteState = (name: string) => {

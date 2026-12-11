@@ -34,7 +34,7 @@ export type ThemeState = {
   systemColors: Record<string, string>;
 };
 
-export type WindowKind = 'cropper' | 'editor' | 'exports' | 'preferences' | 'config' | 'dialog';
+export type WindowKind = 'cropper' | 'editor' | 'exports' | 'history' | 'preferences' | 'config' | 'dialog';
 
 export type WindowInfo = {
   id: number;

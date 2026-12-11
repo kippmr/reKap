@@ -4,6 +4,7 @@ export type MenuOptions = Parameters<typeof Menu.buildFromTemplate>[0];
 
 export enum MenuItemId {
   exportHistory = 'exportHistory',
+  videoHistory = 'videoHistory',
   sendFeedback = 'sendFeedback',
   openVideo = 'openVideo',
   about = 'about',

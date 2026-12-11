@@ -11,6 +11,7 @@ import {
   getOpenFileMenuItem,
   getPreferencesMenuItem,
   getSendFeedbackMenuItem,
+  getVideoHistoryMenuItem,
 } from './common';
 import {MenuItemId, type MenuOptions} from './utils';
 
@@ -29,6 +30,7 @@ const getCogMenuTemplate = async (): Promise<MenuOptions> => [
     type: 'separator',
   },
   getOpenFileMenuItem(),
+  getVideoHistoryMenuItem(),
   getExportHistoryMenuItem(),
   {
     type: 'separator',
