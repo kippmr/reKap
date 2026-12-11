@@ -1,5 +1,6 @@
 // The goal of this file is validating accelerator values we receive from the user
-// to make sure that they are can be used with the electron api https://www.electronjs.org/docs/api/accelerator
+// to make sure that they can be registered as a shortcut. The app checks them again with the same
+// rules (native/Sources/ReKapCore/Settings.swift): keep the two in sync.
 
 // Also, this extracts the right accelerator from a keyboard event, checking the
 // location for numpad keys and special characters for when shift is pressed

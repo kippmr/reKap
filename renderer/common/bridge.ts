@@ -1,18 +1,12 @@
-// The contract between the main process and the sandboxed renderer.
+// The contract between the app (native/Sources/reKap) and its pages.
 //
-// TYPES ONLY. This file is imported by the renderer (through the `renderer/common` symlink), the
-// preload script and the main process, so it must never import a module with runtime side effects
-// (`electron`, `electron-store`, Node built-ins, ...). `import type` only.
-//
-// The renderer uses the API as `window.rekap` (see `RekapApi`). docs/renderer-bridge.md maps every
-// old `remote` / `electron-better-ipc` / `electron-util` usage to its replacement.
+// TYPES ONLY: the pages use the API as `window.rekap` (see `RekapApi`), which the preload script
+// (renderer/preload) builds. The app answers the methods of `MainMethods` in Bridge.swift.
 
-import type {Flags} from './flags';
-import type {Settings, ShortcutName} from './settings';
+import type {Flags, Settings, ShortcutName} from './settings';
 import type {Rectangle, StartRecordingOptions, CreateExportOptions} from './types';
 
-export type {Settings, ShortcutName} from './settings';
-export type {Flags} from './flags';
+export type {Flags, Settings, ShortcutName} from './settings';
 
 export type Unsubscribe = () => void;
 
@@ -34,7 +28,7 @@ export type ThemeState = {
   systemColors: Record<string, string>;
 };
 
-export type WindowKind = 'cropper' | 'editor' | 'exports' | 'history' | 'preferences' | 'config' | 'dialog';
+export type WindowKind = 'editor' | 'exports' | 'history' | 'preferences' | 'config' | 'dialog';
 
 export type WindowInfo = {
   id: number;
@@ -111,7 +105,7 @@ export type OpenDialogResult = {
   filePaths: string[];
 };
 
-// Serializable snapshot of a plugin (was a live `InstalledPlugin` / `NpmPlugin` through `remote`)
+// A plugin, installed or as npm lists it
 export type PluginInfo = {
   name: string;
   prettyName: string;
@@ -119,8 +113,6 @@ export type PluginInfo = {
   description?: string;
   link?: string;
   repoUrl: string;
-  kapVersion?: string;
-  macosVersion?: string;
   isCompatible: boolean;
   isInstalled: boolean;
   // Installed plugins only
@@ -141,6 +133,8 @@ export type PluginConfigValidator = {
   description?: string;
   // JSON schema per config key (`title`, `description`, `type`, `enum`, `customType`, `required`, ...)
   config: Record<string, Record<string, any>>;
+  // The keys of `config` in the order the plugin declares them
+  keys?: string[];
   // Validation errors of the current values
   errors: PluginConfigError[];
 };
@@ -164,24 +158,7 @@ export type PreferencesOptions = {
   target?: {name: string; action: string};
 };
 
-// Was the `display` message of the cropper window
-export type CropperDisplay = {
-  id: number;
-  isActive: boolean;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  // The saved cropper, only on the active display
-  cropper?: Record<string, any>;
-};
-
-// Was the `select-app` message of the cropper window. Bounds are relative to the display.
-export type CropperApp = {
-  ownerName: string;
-} & Rectangle;
-
-// Was the `data` message of the dialog window
+// What reKap's own dialog shows
 export type DialogWindowData = {
   title?: string;
   message?: string;
@@ -202,7 +179,7 @@ export type RemoteStateUpdate<State = any> = {
   state: State;
 };
 
-// --- Wire protocol (used by main/preload.ts and main/bridge.ts, not by renderer code) ---
+// --- Wire protocol (used by renderer/preload and the app, not by the pages) ---
 
 // Renderer -> main requests, sent with `ipcRenderer.invoke('rekap:invoke', method, ...args)`
 export type MainMethods = {
@@ -292,9 +269,6 @@ export type MainEvents = {
   'window.focus': [];
   'window.blur': [];
   'window.state': [state: unknown];
-  'cropper.active': [isActive: boolean];
-  'cropper.selectApp': [app: CropperApp];
-  'cropper.startRecording': [];
   'preferences.options': [options: PreferencesOptions];
   'remoteState.updated': [name: string, update: RemoteStateUpdate];
 };
@@ -315,7 +289,7 @@ export type BridgeBootstrap = {
   theme: ThemeState;
   window: WindowInfo & {
     isFocused: boolean;
-    // Per-kind arguments: `CropperDisplay`, `ConfigWindowTarget`, `PreferencesOptions`
+    // Per-kind arguments: `ConfigWindowTarget`, `PreferencesOptions`
     args?: unknown;
     // `RekapWindow` state (editor: `EditorWindowState`)
     state?: unknown;
@@ -411,15 +385,6 @@ export type RekapApi = {
     stop: () => Promise<void>;
     pause: () => Promise<void>;
     resume: () => Promise<void>;
-  };
-
-  cropper: {
-    // Synchronous. The display this cropper window covers.
-    getDisplay: () => CropperDisplay | undefined;
-    // Window focus / blur, already filtered while an application is being selected
-    onActiveChange: (callback: (isActive: boolean) => void) => Unsubscribe;
-    onSelectApp: (callback: (app: CropperApp) => void) => Unsubscribe;
-    onStartRecording: (callback: () => void) => Unsubscribe;
   };
 
   devices: {

@@ -26,5 +26,5 @@
     "incremental": true
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "out", "vite.config.ts", "common/system-permissions.ts"]
+  "exclude": ["node_modules", "out", "vite.config.ts"]
 }

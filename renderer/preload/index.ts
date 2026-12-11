@@ -1,12 +1,6 @@
-// Preload entry. Bundled by Vite (scripts/build-main.mjs) to dist-js/preload.cjs (CommonJS, because
-// sandboxed preload scripts cannot be ES modules). Only `electron` may be imported at runtime;
-// everything else here must be `import type`.
-import {contextBridge, ipcRenderer} from 'electron';
-
 import type {
   BridgeBootstrap,
   ConfigWindowTarget,
-  CropperDisplay,
   RekapApi,
   MainEvents,
   MainMethods,
@@ -15,9 +9,13 @@ import type {
   RendererMethods,
   SerializedMenuItem,
   Unsubscribe,
-} from './common/bridge';
+} from 'common/bridge';
 
-// Keep in sync with utils/ipc.ts (which cannot be imported here: it pulls in main-process code)
+// `window.rekap`: what the pages use to talk to the app. Bundled into one script
+// (scripts/build-app.mjs) that the app runs in every page before the page's own code.
+import {contextBridge, ipcRenderer} from './host';
+
+// The app uses the same names (native/Sources/reKap/Web.swift)
 const INVOKE_CHANNEL = 'rekap:invoke';
 const EVENT_CHANNEL = 'rekap:event';
 const REQUEST_CHANNEL = 'rekap:request';
@@ -300,13 +298,6 @@ const api: RekapApi = {
     stop: async () => invoke('recording.stop'),
     pause: async () => invoke('recording.pause'),
     resume: async () => invoke('recording.resume'),
-  },
-
-  cropper: {
-    getDisplay: () => (windowKind === 'cropper' ? (windowArguments as CropperDisplay) : undefined),
-    onActiveChange: callback => on('cropper.active', callback),
-    onSelectApp: callback => on('cropper.selectApp', callback),
-    onStartRecording: callback => on('cropper.startRecording', callback),
   },
 
   devices: {
