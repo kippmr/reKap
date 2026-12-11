@@ -120,7 +120,7 @@ const Video = () => {
   };
 
   return (
-    <div onContextMenu={onContextMenu}>
+    <div className={styles.frame} onContextMenu={onContextMenu}>
       <video ref={videoRef} className={styles.video} preload="auto" poster={poster} src={source} {...videoProps} />
     </div>
   );

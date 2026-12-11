@@ -2,6 +2,9 @@
   flex: 1;
   display: flex;
   position: relative;
+  /* The video takes the room that is left, however small the window gets */
+  min-height: 0;
+  overflow: hidden;
   background: #000;
 }
 

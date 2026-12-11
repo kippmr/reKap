@@ -32,12 +32,16 @@
 
 .start-export {
   width: 72px;
+  flex-shrink: 0;
 }
 
 .container {
   height: 100%;
   display: flex;
   align-items: center;
+  /* The menus give way before anything is cut off */
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .label {
@@ -48,12 +52,14 @@
 
 .format {
   height: 24px;
-  width: 112px;
+  flex: 0 1 112px;
+  min-width: 72px;
   margin-right: 8px;
 }
 
 .plugin {
   height: 24px;
-  width: 128px;
+  flex: 0 1 128px;
+  min-width: 72px;
   margin-right: 8px;
 }

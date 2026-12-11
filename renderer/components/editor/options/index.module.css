@@ -1,13 +1,26 @@
 .container {
   display: flex;
-  flex: 1;
   padding: 0 16px;
   align-items: center;
   justify-content: space-between;
   width: 100%;
   background: var(--background-color);
   z-index: 99;
-  height: 48px;
-  max-height: 48px;
-  flex-shrink: 0;
+  min-height: 48px;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+/* A narrow window: the size and the frame rate on one row, the format and the export on the next */
+@media (max-width: 560px) {
+  .container {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0;
+    padding: 4px 12px;
+  }
+
+  .container > * {
+    height: 36px;
+  }
 }

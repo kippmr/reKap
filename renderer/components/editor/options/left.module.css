@@ -34,12 +34,20 @@
   height: 100%;
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
 }
 
 .label {
   font-size: 12px;
   margin-right: 8px;
   color: white;
+}
+
+/* Between the two-row layout and a window with room for everything, the labels go first */
+@media (min-width: 561px) and (max-width: 700px) {
+  .label {
+    display: none;
+  }
 }
 
 .percent {
