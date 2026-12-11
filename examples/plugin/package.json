@@ -1,0 +1,52 @@
+{
+  "name": "rekap-plugin-example",
+  "version": "1.0.0",
+  "description": "Uploads an export to example.com and copies its link",
+  "keywords": [
+    "rekap-plugin"
+  ],
+  "license": "MIT",
+  "files": [
+    "plugin.js"
+  ],
+  "rekap": {
+    "apiVersion": 1,
+    "title": "Example",
+    "main": "plugin.js",
+    "shareServices": [
+      {
+        "title": "Upload to Example",
+        "formats": [
+          "gif",
+          "mp4",
+          "webm",
+          "apng"
+        ]
+      }
+    ],
+    "permissions": {
+      "network": [
+        "api.example.com"
+      ],
+      "clipboard": true,
+      "notifications": true
+    },
+    "config": {
+      "token": {
+        "title": "API token",
+        "description": "From your account page on example.com",
+        "type": "string",
+        "required": true
+      },
+      "visibility": {
+        "title": "Visibility",
+        "enum": [
+          "public",
+          "unlisted",
+          "private"
+        ],
+        "default": "unlisted"
+      }
+    }
+  }
+}

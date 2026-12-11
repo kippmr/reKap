@@ -1,427 +1,141 @@
 # Plugins
 
-The reKap plugin system lets you create custom share targets that appear in the editor export menu. You could, for example, create a plugin to share a screen recording on YouTube.
-
-reKap uses the same plugin format as [Kap](https://github.com/wulkano/Kap), so plugins written for Kap work in reKap and keep their names: the `kap-` package prefix, the `kap-plugin` keyword, the `kap` field in package.json and `kap://` deep links.
-
-You can discover plugins or view installed ones by clicking the `reKap` menu, `Preferences…`, and selecting the `Plugins` pane.
-
-## Getting started
-
-A reKap plugin is an npm package that exports one or more services. The plugin runs in the main Electron process (Node.js). That means you can use any npm package in your plugin. reKap plugins are published to npm, like any other npm package.
-
-Take a look at existing plugin examples in each section to see how they work.
-
-Tip: You can use modern JavaScript features like async/await in your plugin.
-
-## Requirements
-
-- Your package must be named with the `kap-` prefix. For example `kap-giphy`.
-- You must have the `kap-plugin` keyword in package.json. Add additional relevant keywords to improve discovery.
-- The `"description"` in package.json should succinctly describe what you can do with it. For example: `Share GIFs on GIPHY`. Not something like this: `reKap plugin that uploads GIFs to GIPHY`.
-- The readme should follow the style of [`kap-giphy`](https://github.com/wulkano/kap-giphy).
-- Your plugin must be tested, preferably using [`kap-plugin-test`](https://github.com/SamVerschueren/kap-plugin-test) and [`kap-plugin-mock-context`](https://github.com/samverschueren/kap-plugin-mock-context). [Example](https://github.com/wulkano/kap-giphy/blob/main/test/test.js).
-- The package.json file can include a `kap` object with the following options:
-  - `version`: a [semver range](https://nodesource.com/blog/semver-a-primer/) of the Kap versions your plugin supports. Defaults to `*`. reKap 1.0.0 counts as Kap 3.6.0: ranges are matched against 3.6.0, not against the version of reKap.
-  - `macosVersion`: a [semver range](https://nodesource.com/blog/semver-a-primer/) of the macOS versions your plugin supports. Defaults to `*`.
-
-- **Deprecation notice:** If your plugin only supports specific versions of Kap, include a `kapVersion` field in the package.json with a [semver range](https://nodesource.com/blog/semver-a-primer/). This is still supported but will be removed at some point in favor of `kap.version`.
-
-## Development
-
-When you develop a plugin it’s useful to be able to try it out in reKap. In the directory of your plugin, run `$ npm link`, go to `~/Library/Application Support/reKap/plugins` and run `$ npm link plugin-name `, and then add `"plugin-name": "latest"` to the `"dependencies"` in the package.json there. Your plugin should now be shown in reKap.
-
-When reKap is built for production, it prunes dependencies at launch time. In order to avoid any issues, make sure to run `$ npm link` after launching reKap, and make sure to re-run it if you restart reKap. Alternatively, you can run reKap in dev mode by downloading the source and running `$ pnpm dev`. A dev build keeps its own data, so link the plugin in `~/Library/Application Support/reKap Dev/plugins` instead.
-
-## Services
-
-reKap currently supports three different types of services and a plugin can have multiple of each, although each plugin should focus on a specific area.
-
-### Share services
-
-A share service lets you add an entry to the export menu in the reKap editor window and control what happens when the user clicks it.
-
-<img src="https://cloud.githubusercontent.com/assets/170270/26560296/8ac42740-44df-11e7-88f5-46f8483ffea1.jpg" width="1024">
-
-```
-| Save to Disk      |
-| Upload to Dropbox |
-| Share on GIPHY    |
-```
-
-In the above case, the second and third item are added by two different share services.
-
-The share service is a plain object defining some metadata:
-
-- `title`: The title used in the export menu. For example: `Share to GIPHY`.<br>The text should be in [title case](https://capitalizemytitle.com), for example, `Save to Disk`, not `Save to disk`.
-- `configDescription`: A description displayed at the top of the configuration window. You can use this to explain the config options or link to API docs. Any links in this description will be parsed into clickable links automatically.
-- `formats`: The file formats you support. Can be: `gif`, `mp4`, `webm`, `apng`
-- `action`: The function that is run when the user clicks the menu item. [Read more below.](#action)
-- `config`: Definition of the config the plugins needs. [Read more below](#config).
-
-The `config` and `configDescription` properties are optional.
-
-Example:
-
-```js
-const action = async context => {
-  // Do something
-
-  context.notify('Notify about something');
-};
-
-const config = {
-  apiKey: {
-    title: 'API key',
-    type: 'string',
-    minLength: 13,
-    default: '',
-    required: true,
-  },
-};
-
-const giphy = {
-  title: 'Share to GIPHY',
-  formats: ['gif'],
-  action,
-  config,
-};
-
-exports.shareServices = [giphy];
-```
-
-#### Action
-
-The `action` function is where you implement the behavior of your service. The function receives a `context` argument with some metadata and utility methods.
-
-- `.format`: The file format the user chose in the editor window. Can be: `gif`, `mp4`, `webm`, `apng`
-- `.prettyFormat`: Prettified version of `.format` for use in notifications. Can be: `GIF`, `MP4`, `WebM`, `APNG`
-- `.defaultFileName`: Default file name for the recording. For example: `Kapture 2017-05-30 at 1.03.49.gif`
-- `.filePath()`: Convert the screen recording to the user chosen format and return a Promise for the file path.
-  - If you want to overwrite the format that the user selected, you can pass a `fileType` option: `.filePath({fileType: 'mp4'})`. It can be one of `mp4`, `gif`, `apng`, `webm`. This can be useful if you, for example, need to handle the GIF conversion yourself.
-- `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
-- `.request(url, options)`: Do a network request, like uploading. [Read more below](#requests).
-- `.copyToClipboard(text)`: Copy text to the clipboard. If you for example copy a link to the uploaded recording to the clipboard, don’t forget to `.notify()` the user about it.
-- `.notify(text, action)`: Show a notification. Optionally pass in a function that is called with the event when the notification is clicked.
-- `.setProgress(text, percentage)`: Update progress information in the reKap export window. Use this whenever you have long-running jobs, like uploading. The `percentage` should be a number between `0` and `1`.
-- `.openConfigFile()`: Open the plugin config file in the user’s editor.
-- `.cancel()`: Indicate that the plugin operation canceled for some reason. [Example.](https://github.com/wulkano/kap/blob/efc32d12f381615c9fcfc41065d9c2ee200e8975/app/src/main/save-file-service.js#L28-L31) If the cancelation was not the result of a user gesture, use `.notify()` to inform the user why it was canceled.
-- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with, including the query string and fragment of the link. This is useful for [OAuth flows](#oauth).
-
-#### Notes
-
-Use `context.setProgress()` whenever possible to keep the user updated on what's happening. The `.filePath()` method sets its own progress, so you should not do it for that step.
-
-Example plugins: [`kap-giphy`](https://github.com/wulkano/kap-giphy/blob/main/index.js), [`kap-s3`](https://github.com/SamVerschueren/kap-s3), [`kap-imgur`](https://github.com/kevva/kap-imgur), [`kap-streamable`](https://github.com/kevva/kap-streamable)
-
-### Edit services
-
-Only supported in Kap >= 3.2.0.
-
-An edit service lets you add an entry to the edit menu in the reKap editor window and process the recording before it gets converted and exported. The edit service receives an `mp4` file which is generated from the recording after trimming the duration and adjusting the size. It's expected to produce another `mp4` file at the given output location, which will then be passed to the appropriate share service.
-
-The edit service is a plain object defining some metadata:
-
-- `title`: The title used in the export menu. For example: `Reverse`.\
-  The text should be in [title case](https://capitalizemytitle.com), for example, `Slow Down`, not `Slow down`.
-- `configDescription`: A description displayed at the top of the configuration window. You can use this to explain the config options or link to API docs. Any links in this description will be parsed into clickable links automatically.
-- `action`: The function that is run when the user clicks the menu item. [Read more below.](#action)
-- `config`: Definition of the config the plugins needs. [Read more below](#config).
-
-The `config` and `configDescription` properties are optional.
-
-Example:
-
-```js
-const action = async context => {
-  // Do something
-
-  context.notify('Notify about something');
-};
-
-const config = {
-  percent: {
-    title: 'Slow Down Percentage',
-    type: 'number',
-    maximum: 1,
-    minimum: 0,
-    default: 0.5,
-    required: true,
-  },
-};
-
-const slowDown = {
-  title: 'Slow Down',
-  action,
-  config,
-};
-
-exports.editServices = [slowDown];
-```
-
-#### Action
-
-The `action` function is where you implement the behavior of your service. The function receives a `context` argument with some metadata and utility methods.
-
-- `.inputPath`: The path to the input trimmed `mp4` file.
-- `.outputPath`: The path where the resulting `mp4` file should be by the end of the action.
-- `.exportOptions`: An object containing info about the recording (note that the input video has already been resized and trimmed):
-  - `.width`: Width of the input file.
-  - `.height`: Height of the input file.
-  - `.format`: The selected format in which the video will be converted to later on.
-  - `.fps`: The selected FPS that will be used for the final conversion.
-  - `.duration`: Duration of the trimmed input file.
-  - `.isMuted`: Whether the video is muted or not.
-  - `.loop`: Whether the resulting GIF or APNG file will be looped or not.
-- `.convert(args, text)`: A utility function which accepts an array of `ffmpeg` arguments and handles executing the command, parsing the progress, generating time estimate and showing it to the user. The second argument is optional and defaults to `Converting`. It can be something more descriptive to your service like `Reversing` and will be used for the status reporting.
-
-Example (reversing a video):
-
-```js
-const reverseAction = async context => {
-  return context.convert(['-i', context.inputPath, '-vf', 'reverse', context.outputPath], 'Reversing');
-
-  // Will call ffmpeg -i {inputPath} -vf reverse {outputPath}
-};
-```
-
-- `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
-- `.request(url, options)`: Do a network request, like uploading. [Read more below](#requests).
-- `.copyToClipboard(text)`: Copy text to the clipboard. If you for example copy a link to the uploaded recording to the clipboard, don’t forget to `.notify()` the user about it.
-- `.notify(text, action)`: Show a notification. Optionally pass in a function that is called with the event when the notification is clicked.
-- `.openConfigFile()`: Open the plugin config file in the user’s editor.
-- `.cancel()`: Indicate that the plugin operation canceled for some reason. [Example.](https://github.com/wulkano/kap/blob/efc32d12f381615c9fcfc41065d9c2ee200e8975/app/src/main/save-file-service.js#L28-L31) If the cancelation was not the result of a user gesture, use `.notify()` to inform the user why it was canceled.
-- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with, including the query string and fragment of the link. This is useful for [OAuth flows](#oauth).
-
-#### Notes
-
-It is highly recomended that an edit service uses a [PCancelable](https://github.com/sindresorhus/p-cancelable) function as the action, so reKap can cancel it in case the user decides to cancel the export.
-
-Example:
-
-```js
-const PCancelable = require('p-cancelable');
-
-const action = PCancelable.fn(async (context, onCancel) => {
-  const process = context.convert(['-i', context.inputPath, '-vf', 'reverse', context.outputPath], 'Reversing');
-
-  onCancel(() => {
-    process.cancel();
-  });
-
-  await process;
-});
-```
-
-Example plugins: [`kap-playback-speed`](https://github.com/karaggeorge/kap-playback-speed), [`kap-reverse`](https://github.com/karaggeorge/kap-reverse)
-
-### Record services
-
-A record service lets you add an entry to the “Plugins” submenu of the main context menu of the cropper. A user can enable or disable the service and when enabled, the service can take action in different stages of the recording process.
-
-Record services are different from share and edit services, since they don't have one action but many hooks.
-
-The record service is a plain object defining some metadata and hooks:
-
-- `title`: The title used in the export menu. For example: `Share to GIPHY`.\
-  The text should be in [title case](https://capitalizemytitle.com), for example, `Save to Disk`, not `Save to disk`.
-- `configDescription`: A description displayed at the top of the configuration window. You can use this to explain the config options or link to API docs. Any links in this description will be parsed into clickable links automatically.
-- `config`: Definition of the config the plugins needs. [Read more below](#config).
-- `willStartRecording`: Function that is called before the recording starts. [Read more below.](#hooks)
-- `didStartRecording`: Function that is called after the recording starts. [Read more below.](#hooks)
-- `didStopRecording`: Function that is called after the recording stops. [Read more below.](#hooks)
-- `willEnable`: Function that is called when the user enables the service. [Read more below.](#hooks)
-- `cleanUp`: Function that is called if reKap exited unexpectedly last time it was run (for example, if it crashed), without the `didStopRecording` hook being called. This hook will only receive the `persistedState` object from the `state` passed to the rest of the hooks. Use this to clean up any effects introduced when the recording started and don't automatically clear out once reKap stops. For example, if your plugin killed a running app with intent to restart it after the recording was over, you can use `cleanUp` to ensure the app is properly restarted even in the event that reKap crashed, so the `didStopRecording` wasn't called.
-
-The `config`, `configDescription` and hook properties are optional.
-
-Example:
-
-```js
-const willStartRecording = async context => {
-  // Do something
-  context.notify('Recording will start now!');
-};
-
-const didStopRecording = async context => {
-  // Do something
-  context.notify('Recording stopped!');
-};
-
-const config = {
-  apiKey: {
-    title: 'API Key',
-    type: 'string',
-    minLength: 13,
-    default: '',
-    required: true,
-  },
-};
-
-const doNotDisturb = {
-  title: 'Silence Notifications',
-  willStartRecording,
-  didStopRecording,
-  config,
-};
-
-exports.recordServices = [doNotDisturb];
-```
-
-#### Hooks
-
-Each hook is called as described above. Each function can be asynchronous and will be called with a context object described below. The only hook that behaves differently is `willEnable`. This hook will be called when a service is about to be enabled (including after installing the plugin if the config is valid). The hook can be an asynchronous function and if it returns or resolves with `false`, the hook will not be enabled.
-
-You can use this to check if you have enough permissions for the service to work, and if not you can request the missing permissions and return `false`. This ensures that your other plugin hooks will not be called until `willEnable` returns `true`.
-
-#### Hooks Context
-
-The hook functions receive a `context` argument with some metadata and utility methods.
-
-- `.state`: An object that will be shared and passed to all hooks in the same recording process. It can be useful to persist data between the different hooks.
-  - `state.persistedState`: An object under `state` which should only contain serializable fields. It will be passed to the `cleanUp` hook if reKap didn't shut down correctly last time it was run. Use this to store fields necessary to clean up remaining effects.
-- `.apertureOptions`: An object with the options passed to [Aperture](https://github.com/wulkano/aperture-node). The API is described [here](https://github.com/wulkano/aperture-node#options).
-- `.config`: Get and set config for your plugin. It’s an instance of [`electron-store`](https://github.com/sindresorhus/electron-store#instance).
-- `.request(url, options)`: Do a network request, like uploading. [Read more below](#requests).
-- `.copyToClipboard(text)`: Copy text to the clipboard. If you for example copy a link to the uploaded recording to the clipboard, don’t forget to `.notify()` the user about it.
-- `.notify(text, action)`: Show a notification. Optionally pass in a function that is called with the event when the notification is clicked.
-- `.openConfigFile()`: Open the plugin config file in the user’s editor.
-- `.cancel()`: Indicate that the plugin operation canceled for some reason. [Example.](https://github.com/wulkano/kap/blob/efc32d12f381615c9fcfc41065d9c2ee200e8975/app/src/main/save-file-service.js#L28-L31) If the cancelation was not the result of a user gesture, use `.notify()` to inform the user why it was canceled.
-- `.waitForDeepLink()`: Returns a Promise that resolves when a deep link for this plugin is opened. The link should be in the format `kap://plugins/{pluginName}/{rest}`, where `pluginName` is the npm package name and `rest` is the string the Promise will resolve with, including the query string and fragment of the link. This is useful for [OAuth flows](#oauth).
-
-Example plugins: [`kap-do-not-disturb`](https://github.com/karaggeorge/kap-do-not-disturb), [`kap-hide-desktop-icons`](https://github.com/karaggeorge/kap-hide-desktop-icons)
-
-## Config
-
-The config system uses [JSON Schema](http://json-schema.org) which lets you describe the config your plugin supports and have it validated and enforced. For example, you can define that some config key is required, or that it should be a string with a minimum length of 10. reKap will notify the user of invalid config. If you define required config, reKap will open the config file automatically on install so the user can fill out the required fields.
-
-It’s recommended to set an empty `default` property for required config keys, so the user can just fill them out.
-
-The `title` property must be defined for each config key. _(We’ll use it in the future to render your config directly in the UI)_
-
-Example:
-
-```js
-config: {
-  username: {
-    title: 'Username',
-    type: 'string',
-    minLength: 5,
-    default: '',
-    required: true
-  },
-  hasUnicorn: {
-    title: 'Do you have a unicorn?',
-    type: 'boolean',
-    default: false,
-    required: true
+A plugin adds destinations to the export menu of the editor: “Upload to …”, next to Copy to Clipboard, Save to Disk, Open With and Share…. Plugins are packages on npm. reKap finds, downloads and runs them itself: it needs no npm and no Node, and a plugin gets nothing of the system that it did not ask for.
+
+[examples/plugin](../examples/plugin) is a complete plugin to start from.
+
+## What a plugin is
+
+A package with two files:
+
+- `package.json`, with the keyword `rekap-plugin` (how reKap finds it on npm) and a `rekap` entry that says what the plugin offers and what it uses;
+- one script, in plain JavaScript.
+
+```json
+{
+  "name": "rekap-plugin-example",
+  "version": "1.0.0",
+  "description": "Uploads an export to example.com and copies its link",
+  "keywords": ["rekap-plugin"],
+  "files": ["plugin.js"],
+  "rekap": {
+    "apiVersion": 1,
+    "title": "Example",
+    "main": "plugin.js",
+    "shareServices": [{"title": "Upload to Example", "formats": ["gif", "mp4", "webm", "apng"]}],
+    "permissions": {"network": ["api.example.com"], "clipboard": true, "notifications": true},
+    "config": {
+      "token": {"title": "API token", "type": "string", "required": true}
+    }
   }
 }
 ```
 
-[Read more about JSON Schema](https://spacetelescope.github.io/understanding-json-schema/)
+| `rekap` key                 |                                                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `apiVersion`                | `1`. reKap does not install a plugin made for another version of the API.                                                          |
+| `title`                     | The name of the plugin in the Preferences. Defaults to the name of the package.                                                    |
+| `main`                      | The script, a `.js` file of the package. Defaults to `plugin.js`.                                                                  |
+| `shareServices`             | What the plugin adds to the export menu: a `title` each, and the `formats` it takes (`gif`, `mp4`, `webm`, `apng`, `av1`, `hevc`). |
+| `permissions.network`       | The hosts the plugin sends requests to: `api.example.com`, or `*.example.com` for every host under example.com.                    |
+| `permissions.clipboard`     | `true` when the plugin puts text on the clipboard.                                                                                 |
+| `permissions.notifications` | `true` when the plugin shows notifications.                                                                                        |
+| `config`                    | The settings of the plugin, a schema per key (see below).                                                                          |
 
-### Custom Types
+The menu is built from package.json alone: the script only runs when someone exports with one of its share services.
 
-reKap offers a few custom types which can be displayed in a better way to the user.
-
-#### `hexColor`
+## The script
 
 ```js
-const config = {
-  barColor: {
-    title: 'Color',
-    customType: 'hexColor',
-    required: true,
-    default: '#007aff',
-  },
+module.exports = {
+  shareServices: [
+    {
+      title: 'Upload to Example',
+      async action(context) {
+        const response = await context.request({
+          url: 'https://api.example.com/v1/uploads',
+          method: 'POST',
+          headers: {authorization: `Bearer ${context.config.get('token')}`},
+          form: {file: context.file},
+        });
+
+        if (!response.ok) {
+          throw new Error(`example.com answered ${response.status}`);
+        }
+
+        context.copyToClipboard(response.json().url);
+      },
+    },
+  ],
 };
 ```
 
-<img src="../media/plugins/hexColor.png" width="319">
+`action` runs once the export is converted. The export is completed when the promise it returns resolves, and failed with the message of what it throws.
 
-#### `keyboardShortcut`
+The script runs in JavaScriptCore, in a context of its own for each export. It has the JavaScript language, `setTimeout`, `clearTimeout` and `console.log` (which writes to the log of reKap), and `context`. There is no `require`, no `fetch`, no file system and no `process`: a plugin with dependencies bundles them into its one script before publishing (`esbuild plugin-source.js --bundle --format=cjs --outfile=plugin.js`).
 
-[List of possible values](https://www.electronjs.org/docs/api/accelerator)
+### `context`
+
+|                                                                |                                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `format`, `prettyFormat`                                       | `'gif'` and `'GIF'`, `'hevc'` and `'MP4 (H265)'`, …                                              |
+| `fileName`                                                     | A name for the file, with its extension.                                                         |
+| `file`                                                         | Stands for the exported file in a request. The script cannot read the file or learn where it is. |
+| `config.get(key)`, `config.has(key)`, `config.set(key, value)` | The settings of the plugin.                                                                      |
+| `request(options)`                                             | Sends an HTTP request, see below.                                                                |
+| `setProgress(text, fraction)`                                  | What the Exports window shows; `fraction` from 0 to 1, or left out.                              |
+| `copyToClipboard(text)`                                        | Needs `permissions.clipboard`.                                                                   |
+| `notify(text)`                                                 | Needs `permissions.notifications`.                                                               |
+
+### Requests
 
 ```js
-const config = {
-  keyboardShortcut: {
-    title: 'Toggle Unicorn Mode',
-    customType: 'keyboardShortcut',
-    required: true,
-    default: 'Command+Shift+5',
-  },
-};
-
-// Later
-
-electron.globalShortcut.register(config.get('shortcut'), () => {
-  /* ... */
-});
+const response = await context.request({url, method, headers, body});
+const response = await context.request({url, method, headers, form, fileName});
 ```
 
-**Note:** reKap will not register any action for the keyboard shortcut. That is up to the plugin implementation.
+- `url` is `https` and on a host of `permissions.network`. Anything else is refused, and so is a redirect to anywhere else.
+- `body` is text, an object (sent as JSON), or `context.file` to send the export as the body.
+- `form` sends `multipart/form-data`: a field per key, with `context.file` as the value of the one that is the file. `fileName` names the file (it defaults to `context.fileName`).
+- The answer has `status`, `ok` (a status from 200 to 299), `headers` (names in lower case), `body` (text) and `json()`. A status like 404 is an answer, not an error.
+- While the export is being sent, reKap shows the progress of the upload itself.
+- Requests carry no cookies and nothing is kept between exports. An export that is canceled cancels its requests.
 
-## General APIs
+## Settings
 
-Every type of plugin and service can additionally export the following:
+Each key of `config` is a setting, shown in the settings sheet of the plugin (the gear next to it in the Preferences):
 
-- `didInstall(config)`: A hook that will be called when the plugin is first installed.
-- `didConfigChange(newValues, oldValues, config)`: A hook that will be called whenever the config of the plugin is changed.
-- `willUninstall(config)`: A hook that will be called when a plugin is being uninstalled. It can be used to clean up artifacts.
+```json
+"config": {
+	"token": {"title": "API token", "description": "From your account page", "type": "string", "required": true},
+	"private": {"title": "Private uploads", "type": "boolean", "default": true},
+	"quality": {"title": "Quality", "enum": ["low", "high"], "default": "high"},
+	"tint": {"title": "Tint", "customType": "hexColor"}
+}
+```
 
-In addition to these, each plugin needs to export at least one of the following:
+`type` is `string`, `number` or `boolean`; `enum` makes a menu of options; `customType` is `hexColor` or `keyboardShortcut`. A share service of a plugin with a `required` setting that is empty opens the settings instead of running. The values are stored in `plugin-config.json` in the data folder of reKap, as plain text.
 
-- `shareServices`: an array of share services and described above
-- `editServices`: an array of edit services and described above
-- `recordServices`: an array of record services and described above
+## Installing
 
-## Requests
+Preferences → Plugins → Discover lists the packages on npm with the keyword `rekap-plugin`. Installing one downloads the latest version from the registry, checks it against the checksum the registry lists, and unpacks it into `plugins/<name>` in the data folder of reKap. No script of the package runs at that point and its dependencies are not installed.
 
-`context.request(url, options)` follows the API of [`got` 9](https://github.com/sindresorhus/got/tree/v9.6.0), which Kap used, but it is reKap's own implementation and only supports the following.
+`REKAP_PLUGIN_REGISTRY` in the environment of reKap makes it use another registry (a mirror, or one of your own).
 
-Options:
+## Writing one
 
-- `method`: Defaults to `GET`, or `POST` when there is a `body`.
-- `headers`: An object. Headers with an `undefined` value are left out.
-- `body`: A string, a Buffer or a stream, for example a [`form-data`](https://github.com/form-data/form-data) instance (its headers are added for you). With `json: true` or `form: true` it is a plain object.
-- `json`: Send a plain object `body` as JSON and parse the response as JSON.
-- `form`: Send a plain object `body` URL encoded.
-- `query` (or `searchParams`): An object or a string that replaces the query string of the URL.
-- `auth`: `user:password`, sent as basic authentication. Credentials in the URL work too.
-- `encoding`: Set it to `null` to get the response body as a Buffer instead of a string.
-- `timeout`: Milliseconds for the whole request, as a number or as `{request: milliseconds}`.
-- `throwHttpErrors`: Set it to `false` to resolve instead of reject on a failed status code.
+Link the folder of your plugin into the plugins folder (Preferences → Plugins → Open the plugins folder), under the name of the package (`@scope/name` as `@scope+name`):
 
-It returns a Promise for a response with `body`, `statusCode`, `statusMessage`, `headers` and `url`. Redirects are followed. The Promise also has:
+```sh
+ln -s ~/code/rekap-plugin-example ~/Library/Application\ Support/reKap/plugins/rekap-plugin-example
+```
 
-- `.cancel()`: Abort the request.
-- `.on('uploadProgress', progress => {})`: Only called once, with `{percent: 1}`, when the upload is done. Progress during the upload is not reported.
+The plugin is listed when the Preferences are opened again, and the script is read anew for every export. Publish with `npm publish` when it works.
 
-The Promise rejects with an `HTTPError` when the status code is not 2xx (or 304), and with a `ParseError` when `json` is set and a successful response is not valid JSON. Both have `statusCode`, `statusMessage`, `headers`, `body` and `response`.
+## What a plugin cannot do
 
-Anything else `got` offers (streams, retries, hooks, `followRedirect`, the other `timeout` phases, …) is not available. If you need it, add an HTTP client as a dependency of your plugin.
+- Edit the recording, or change how reKap records: plugins are share services only.
+- Reach a host it did not declare, the file system, other apps, or the clipboard and notifications without declaring them.
+- Run anything at install time.
 
-## OAuth
-
-Sometimes services require an [OAuth](https://oauth.net/2/) flow to retrieve a token. These flows are often required to be completed in the browser and not in a webview. For this reason, reKap provides deep linking support. Follow these steps to support OAuth in your plugin:
-
-- When the export starts, check if the `accessToken` is available (if you have already authenticated) in the plugin config. This should not be listed in the JSON Schema options mentioned above unless the user is meant to edit them.
-- If it's not available, [open an external link](https://www.electronjs.org/docs/api/shell#shellopenexternalurl-options) to the OAuth provider's page with the correct parameters. Usually client ID.
-- When registering the app, provide something like `kap://plugins/{pluginName}/auth` as the callback URL.
-- Call `context.waitForDeepLink()` and wait for the user to go through the process.
-- When the above call resolves, you'll have the remaining path, along with any extra info the API added. In the above example, it would be something like `auth?code=###`.
-- You can now exchange the code for a token, and then store that in the config, so you can use it for future exports.
-
-For an example of this flow in action, check out [kap-dropbox](https://github.com/karaggeorge/kap-dropbox).
-
-If the API provider only allows HTTP/HTTPS URLs, or if you don't want to do the code exchange in the plugin (to avoid having the secret in the code), you might need to create a proxy, similar to the [one used for kap-dropbox](https://github.com/karaggeorge/kap-dropbox/tree/main/oauth-proxy), to trigger the deep link.
-
-## Removing your reKap plugin
-
-Since npm doesn't allow you to remove packages from the registry, reKap filters out deprecated packages in the plugin list.
-
-When you are ready to retire your reKap plugin, simply run `npm deprecate kap-plugin "Deprecated"`.
-
-[Read more about the `npm-deprecate` command](https://docs.npmjs.com/cli/deprecate)
+A script is not stopped when it takes long: one that never finishes keeps its export “in progress” until the export is canceled.

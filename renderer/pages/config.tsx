@@ -8,7 +8,8 @@ import {useSelector} from '../utils/store';
 
 const configContainer = new ConfigContainer();
 
-const prettify = (pluginName: string) => pluginName.replace(/^(re)?kap-/, '');
+// `rekap-plugin-example` and `@someone/rekap-example` are both “example”
+const prettify = (pluginName: string) => pluginName.replace(/^(@[^/]+\/)?(rekap-)?(plugin-)?/, '');
 
 // The validation errors of one key, or of something inside it
 const getErrors = ({errors}: PluginConfigValidator, key: string) =>
@@ -65,7 +66,7 @@ const ConfigPage = () => {
         <>
           {/* The file holds the settings of every service, an editor only shows one of them */}
           {!target.serviceTitle && <PushButton onClick={configContainer.openConfig}>Open Config File</PushButton>}
-          <PushButton onClick={configContainer.viewOnGithub}>View on GitHub</PushButton>
+          <PushButton onClick={configContainer.viewOnGithub}>Plugin Page</PushButton>
         </>
       }
       confirmation={
@@ -77,16 +78,18 @@ const ConfigPage = () => {
       {validator && (
         <Form introduction={validator.description && <LinkedText>{validator.description}</LinkedText>}>
           <Section>
-            {Object.entries(validator.config).map(([key, schema]) => (
-              <Field
-                key={key}
-                name={key}
-                schema={schema}
-                value={values[key]}
-                errors={getErrors(validator, key)}
-                onChange={configContainer.onChange}
-              />
-            ))}
+            {(validator.keys ?? Object.keys(validator.config))
+              .map(key => [key, validator.config[key] ?? {}] as const)
+              .map(([key, schema]) => (
+                <Field
+                  key={key}
+                  name={key}
+                  schema={schema}
+                  value={values[key]}
+                  errors={getErrors(validator, key)}
+                  onChange={configContainer.onChange}
+                />
+              ))}
           </Section>
         </Form>
       )}

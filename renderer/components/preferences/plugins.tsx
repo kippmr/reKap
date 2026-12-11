@@ -18,11 +18,7 @@ type PluginRowProps = {
 };
 
 const PluginRow = ({plugin, checked, disabled, loading, onToggle, onTransitionEnd, openConfig}: PluginRowProps) => {
-  const requirement = plugin.isCompatible
-    ? undefined
-    : (plugin.kapVersion && `Requires Kap version ${plugin.kapVersion}`) ||
-      (plugin.macosVersion && `Requires macOS version ${plugin.macosVersion}`) ||
-      'This plugin is not supported';
+  const requirement = plugin.isCompatible ? undefined : 'Made for another version of reKap';
 
   const needsConfiguration = Boolean(plugin.hasConfig && !plugin.isValid);
   const {link} = plugin;
