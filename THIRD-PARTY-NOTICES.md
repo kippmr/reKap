@@ -47,8 +47,7 @@ licence. The corresponding source is those unmodified archives together with
 `scripts/build-ffmpeg.sh` and `scripts/build-gifsicle.sh`, which hold the full build
 configuration.
 
-## Electron
+## The pages
 
-The application runs on [Electron](https://www.electronjs.org) (MIT License), which includes
-Chromium and Node.js. Their licences are `LICENSE.electron.txt` and `LICENSES.chromium.html` in the
-application bundle (`Contents/Resources`).
+The windows that are pages are built with [React](https://react.dev) (MIT License) and the other
+packages `package.json` lists, under their own licences.

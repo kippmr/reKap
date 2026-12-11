@@ -2,9 +2,9 @@
 
 ## Developing reKap
 
-Run `pnpm dev` to start the renderer dev server ([Vite](https://vite.dev), with hot module replacement), rebuild the main process on change, and launch reKap.
+Run `pnpm start` to build and open a development build (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
-The renderer (`renderer/`) is a React app built by Vite with one HTML entry per window (`renderer/windows/<window>/`). Components are styled with [CSS Modules](https://github.com/css-modules/css-modules) (`component.module.css` next to `component.tsx`); `renderer/styles/global.css` holds the variables and the few classes shared by every window.
+The app is a Swift package (`native/`). The cropper, the menus and the menu bar item are AppKit; the other windows show pages in a WKWebView. Those pages (`renderer/`) are a React app built by [Vite](https://vite.dev) with one HTML entry per window (`renderer/windows/<window>/`). Components are styled with [CSS Modules](https://github.com/css-modules/css-modules) (`component.module.css` next to `component.tsx`); `renderer/styles/global.css` holds the variables and the few classes shared by every window.
 
 Linting is done with [oxlint](https://oxc.rs/docs/guide/usage/linter) and formatting with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) (`pnpm lint`, `pnpm format`). We recommend installing the [Oxc editor extension](https://oxc.rs/docs/guide/usage/linter/editors), which supports fix and format on save.
 

@@ -2,7 +2,7 @@
 <h3 align="center">reKap</h3>
 <p align="center">A fast, native screen recorder for macOS, based on <a href="https://github.com/wulkano/Kap">Kap</a></p>
 
-reKap picks up where Kap left off. Kap stopped working once macOS dropped Rosetta, because its recording helpers were Intel-only. reKap records through ScreenCaptureKit with a native Apple silicon helper, ships its own arm64 builds of ffmpeg and gifsicle, and keeps Kap's plugin format.
+reKap picks up where Kap left off. Kap stopped working once macOS dropped Rosetta, because its recording helpers were Intel-only. reKap records through ScreenCaptureKit with a native Apple silicon helper, ships its own arm64 builds of ffmpeg and gifsicle, and has no Electron in it: the app is Swift, with its windows drawn by WebKit.
 
 ## Requirements
 
@@ -18,11 +18,13 @@ Click the menu bar icon to bring up the screen recorder. After selecting what po
 
 > Tip: While recording, Option-click the menu bar icon to pause or right-click for more options.
 
-Recordings can be exported as GIF, MP4 (H.264 or HEVC), WebM, AV1 and APNG.
+Recordings can be exported as GIF, MP4 (H.264 or HEVC), WebM, AV1 and APNG, and copied, saved, opened in another app or shared through the system's share menu.
 
 ## Plugins
 
-reKap uses the same plugin format as Kap (npm packages named `kap-*`). Install them from the Plugins pane in Preferences. To write one, read the [plugins docs](docs/plugins.md).
+Plugins add places to send an export to. They are npm packages with the keyword `rekap-plugin`, which reKap downloads and runs itself, in a sandbox that only reaches what the plugin declares. Install them from the Plugins pane in Preferences. To write one, read the [plugins docs](docs/plugins.md).
+
+Plugins made for Kap (`kap-*`) do not work in reKap: they need Node.js and Electron.
 
 ## Privacy
 
