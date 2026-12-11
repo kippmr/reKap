@@ -3,10 +3,7 @@ import CancelIcon from './cancel';
 import EditIcon from './edit';
 import ErrorIcon from './error';
 import GearIcon from './gear';
-import HelpIcon from './help';
 import MoreIcon from './more';
-import OpenConfigIcon from './open-config';
-import OpenOnGithubIcon from './open-on-github';
 import PauseIcon from './pause';
 import PlayIcon from './play';
 import PluginsIcon from './plugins';
@@ -28,9 +25,6 @@ export {
   TooltipIcon,
   EditIcon,
   ErrorIcon,
-  OpenConfigIcon,
-  OpenOnGithubIcon,
-  HelpIcon,
   BackPlainIcon,
 };
 

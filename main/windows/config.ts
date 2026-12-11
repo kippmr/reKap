@@ -6,26 +6,18 @@ import type {ConfigWindowTarget} from '../common/bridge';
 import {whenWindowReady} from '../utils/ipc';
 import {createWindow} from './create-window';
 import {windowManager} from './manager';
+import {nativeSheetOptions, setupNativeWindow} from './native-window';
 
-const openWindow = async (target: ConfigWindowTarget, parent: BrowserWindow, size: {width: number; height: number}) => {
-  const configWindow = createWindow(
-    'config',
-    {
-      ...size,
-      resizable: false,
-      movable: false,
-      minimizable: false,
-      maximizable: false,
-      fullscreenable: false,
-      titleBarStyle: 'hiddenInset',
-      parent,
-      modal: true,
-    },
-    {
-      // The page reads this with `rekap.pluginConfig.getTarget()`
-      args: target,
-    },
-  );
+// The same sheet whether it comes out of the preferences or an editor
+const sheetSize = {width: 460, height: 480};
+
+const openWindow = async (target: ConfigWindowTarget, parent: BrowserWindow) => {
+  const configWindow = createWindow('config', nativeSheetOptions({...sheetSize, parent}), {
+    // The page reads this with `rekap.pluginConfig.getTarget()`
+    args: target,
+  });
+
+  setupNativeWindow(configWindow);
 
   const closed = once(configWindow, 'closed');
 
@@ -42,12 +34,12 @@ const openConfigWindow = async (pluginName: string) => {
   const prefsWindow = await windowManager.preferences?.open();
 
   if (prefsWindow) {
-    await openWindow({pluginName}, prefsWindow, {width: 320, height: 436});
+    await openWindow({pluginName}, prefsWindow);
   }
 };
 
 const openEditorConfigWindow = async (pluginName: string, serviceTitle: string, editorWindow: BrowserWindow) =>
-  openWindow({pluginName, serviceTitle}, editorWindow, {width: 480, height: 420});
+  openWindow({pluginName, serviceTitle}, editorWindow);
 
 windowManager.setConfig({
   open: openConfigWindow,
