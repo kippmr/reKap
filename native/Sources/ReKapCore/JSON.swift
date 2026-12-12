@@ -93,11 +93,11 @@ extension JSON {
   }
 }
 
-func asString(_ value: JSON?, _ fallback: String = "") -> String { value?.string ?? fallback }
-func asNumber(_ value: JSON?, _ fallback: Double = 0) -> Double { value?.number ?? fallback }
-func asBoolean(_ value: JSON?, _ fallback: Bool = false) -> Bool { value?.bool ?? fallback }
-func asObject(_ value: JSON?) -> JSONObject { value?.object ?? JSONObject() }
-func asList(_ value: JSON?) -> [JSON] { value?.array ?? [] }
+public func asString(_ value: JSON?, _ fallback: String = "") -> String { value?.string ?? fallback }
+public func asNumber(_ value: JSON?, _ fallback: Double = 0) -> Double { value?.number ?? fallback }
+public func asBoolean(_ value: JSON?, _ fallback: Bool = false) -> Bool { value?.bool ?? fallback }
+public func asObject(_ value: JSON?) -> JSONObject { value?.object ?? JSONObject() }
+public func asList(_ value: JSON?) -> [JSON] { value?.array ?? [] }
 
 /// How JavaScript prints a number: `5`, `0.25`, `13.5`, `1e+21`, `1e-7`
 public func jsString(_ number: Double) -> String {

@@ -76,7 +76,7 @@ extension Core {
 
   // MARK: - The applications of “record this window” (`usage-history.json`)
 
-  private static let ownNames = ["reKap", "reKap Beta"]
+  static let ownNames = ["reKap", "reKap Beta"]
 
   /// The helper reports an empty bundle identifier for applications without one
   private static func usageKey(_ window: JSON) -> String {
