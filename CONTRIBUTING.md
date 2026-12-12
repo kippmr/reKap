@@ -24,5 +24,6 @@ The app is signed with the identity “reKap Local Signing” when the keychain 
 - `native/Sources/ReKapCore`: what reKap decides, without the system: settings, the history, how a conversion is run, the state of exports, menus, the selection of the cropper, the rules for plugins. Tested in `native/Tests/ReKapCoreTests`.
 - `native/Sources/ReKapApp`: the app: windows, the menu bar item, recording, running ffmpeg, the cropper, plugins. Tested in `native/Tests/ReKapAppTests`.
 - `native/Sources/rekap-helper`: the process that records the screen (ScreenCaptureKit).
+- `native/Sources/rekap-cli`: the `rekap` command agents record with, which asks the running app ([docs/agents.md](docs/agents.md)).
 - `renderer`: the pages of the editor, the Exports, History and Preferences windows and the dialogs (React), and `renderer/preload`, through which they talk to the app.
 - `examples/plugin` and `docs/plugins.md`: plugins.

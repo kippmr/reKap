@@ -26,6 +26,10 @@ Plugins add places to send an export to. They are npm packages with the keyword 
 
 Plugins made for Kap (`kap-*`) do not work in reKap: they need Node.js and Electron.
 
+## Agents
+
+Coding agents can record a display, a region or a window with the `rekap` command or its MCP server, and get the video back as a file. Read the [agents docs](docs/agents.md).
+
 ## Privacy
 
 reKap has no analytics, crash reporting or update checks. See [PRIVACY.md](PRIVACY.md).
