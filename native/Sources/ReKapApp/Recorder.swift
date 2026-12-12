@@ -82,11 +82,20 @@ enum Permissions {
       return await screenCaptureRequest.value ? true : fallback(false)
     }
 
+    return await requestScreenCapture() ? true : fallback(true)
+  }
+
+  /// Whether reKap can record the screen, after the system's prompt the first time it cannot.
+  /// Without a dialog of ours: for an agent, which is answered with an error instead.
+  static func requestScreenCapture() async -> Bool {
+    if await hasScreenCaptureAccess() { return true }
+    if let screenCaptureRequest { return await screenCaptureRequest.value }
+
     let request = Task { @MainActor in
       (try? await Helper.runJson(["permissions", "--request", "screen"]))?["screen"] as? Bool ?? false
     }
     screenCaptureRequest = request
-    return await request.value ? true : fallback(true)
+    return await request.value
   }
 }
 
@@ -179,6 +188,35 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
 @MainActor
 enum Recorder {
+  enum State { case idle, starting, recording, paused }
+
+  /// How a recording ended, for whoever started it without the interface
+  struct Outcome {
+    /// The finalized recording, when anything was recorded
+    var filePath: String?
+    var error: Error?
+    var options: [String: Any]
+  }
+
+  /// A recording without the interface: nothing is asked or shown, and whoever started it gets the result
+  struct Headless {
+    /// What differs from the user's settings: `fps`, `showCursor`, `highlightClicks`, `systemAudio`, `microphone`
+    var capture: [String: Any] = [:]
+    /// Called exactly once when the recording is over, however it ended, in place of the editor and the error dialogs
+    var onEnd: (Outcome) -> Void
+  }
+
+  struct Started {
+    var filePath: String
+    /// Pixels
+    var width: Double
+    var height: Double
+    var options: [String: Any]
+    var microphone: Bool
+  }
+
+  /// Set for the duration of a headless recording
+  private static var onHeadlessEnd: ((Outcome) -> Void)?
   private static var helper: HelperProcess?
   private static var options: [String: Any] = [:]
   /// Set from the moment a recording is asked for until it is cleaned up
@@ -196,6 +234,8 @@ enum Recorder {
   /// Whether a recording is starting, running or stopping
   static var isBusy: Bool { isActive }
 
+  static var state: State { !isActive ? .idle : !hasStarted ? .starting : isPaused ? .paused : .recording }
+
   /// Milliseconds recorded so far, without the pauses
   static var duration: Double {
     currentDurationStart > 0 ? overallDuration + (now - currentDurationStart) : overallDuration
@@ -212,6 +252,7 @@ enum Recorder {
     isCommandPending = false
     overallDuration = 0
     currentDurationStart = 0
+    onHeadlessEnd = nil
     Shortcuts.action = Shortcuts.openCropper
   }
 
@@ -231,11 +272,16 @@ enum Recorder {
   private static func end(filePath: String? = nil, error: Error? = nil, openEditor: Bool) async {
     let recordingOptions = options
     let wasRecording = hasStarted
+    let onEnd = onHeadlessEnd
     cleanup()
 
-    if let error { showRecordingError(error) }
+    if let onEnd {
+      onEnd(Outcome(filePath: filePath, error: error, options: recordingOptions))
+    } else if let error {
+      showRecordingError(error)
+    }
 
-    if let filePath, openEditor {
+    if let filePath, openEditor, onEnd == nil {
       let video = Videos.recording(filePath: filePath, options: recordingOptions)
       do {
         try await Windows.openEditor(video)
@@ -270,23 +316,38 @@ enum Recorder {
     }
   }
 
-  private static func run(_ request: [String: Any]) async {
+  private static func run(_ request: [String: Any], _ headless: Headless?) async -> Started? {
     let startedAt = now
-    Windows.closePreferences()
-    Windows.disableCroppers()
+    onHeadlessEnd = headless?.onEnd
+
+    if headless != nil {
+      // An open cropper would be the user's to record with, while the recorder is taken
+      Windows.closeCropper()
+    } else {
+      Windows.closePreferences()
+      Windows.disableCroppers()
+    }
+
     Tray.set(.disabled)
 
+    // The settings are the user's, unless the caller says otherwise
+    let capture = headless?.capture ?? [:]
+    let microphone = capture["microphone"] as? Bool ?? Settings.bool("recordAudio")
+
     options = [
-      "fps": Settings.bool("record60fps") ? 60 : 30,
+      "fps": capture["fps"] ?? (Settings.bool("record60fps") ? 60 : 30),
       "cropArea": request["cropperBounds"] ?? NSNull(),
-      "showCursor": Settings.bool("showCursor"),
-      "highlightClicks": Settings.bool("highlightClicks"),
+      "showCursor": capture["showCursor"] ?? Settings.bool("showCursor"),
+      "highlightClicks": capture["highlightClicks"] ?? Settings.bool("highlightClicks"),
       "screenId": request["displayId"] ?? 0,
-      "recordSystemAudio": Settings.bool("recordSystemAudio"),
+      "recordSystemAudio": capture["systemAudio"] ?? Settings.bool("recordSystemAudio"),
       "videoCodec": Settings.bool("recordHevc") ? "hevc" : "h264",
     ]
 
-    if Settings.bool("recordAudio") {
+    // Set when one window is recorded: `cropArea` is then where that window was on the display
+    if let windowId = request["windowId"] { options["windowId"] = windowId }
+
+    if microphone {
       let device = Settings.string("audioInputDeviceId")
       options["audioDeviceId"] = device == "SYSTEM_DEFAULT" || device.isEmpty ? "default" : device
     }
@@ -305,6 +366,8 @@ enum Recorder {
       "excludePids": [ProcessInfo.processInfo.processIdentifier],
     ]
     if let device = options["audioDeviceId"] { helperOptions["microphoneDeviceId"] = device }
+    // With a window, the helper ignores the display, the rectangle and the exclusions
+    if let windowId = options["windowId"] { helperOptions["windowId"] = windowId }
 
     let recorder = HelperProcess(["record", "--options", json(helperOptions)])
     helper = recorder
@@ -324,7 +387,7 @@ enum Recorder {
       await recorder.terminate()
       try? FileManager.default.removeItem(atPath: outputPath)
       await end(error: wasCanceled ? nil : startError, openEditor: false)
-      return
+      return nil
     }
 
     // What is really being recorded: the helper may have had to settle for less
@@ -342,15 +405,25 @@ enum Recorder {
     Windows.setCroppersRecording()
     Tray.set(.recording)
     Shortcuts.action = { Task { await Recorder.stop() } }
+
+    return Started(
+      filePath: started["path"] as? String ?? outputPath, width: number(started["width"]) ?? 0, height: number(started["height"]) ?? 0,
+      options: options, microphone: microphone)
   }
 
-  static func start(_ request: [String: Any]) async {
-    if isActive { return }
+  /// Starts a recording, unless one is already running or starting up (`state`).
+  ///
+  /// Returns what is being recorded, or `nil` when nothing is: the reason was shown to the user or,
+  /// for a headless recording, handed to its `onEnd`.
+  @discardableResult
+  static func start(_ request: [String: Any], headless: Headless? = nil) async -> Started? {
+    if isActive { return nil }
     isActive = true
-    let starting = Task { @MainActor in await run(request) }
-    startup = starting
-    await starting.value
+    let starting = Task { @MainActor in await run(request, headless) }
+    startup = Task { @MainActor in _ = await starting.value }
+    let started = await starting.value
     startup = nil
+    return started
   }
 
   private static func finish(openEditor: Bool) async {

@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Shortcuts.refresh()
     Menus.updateApplicationMenu(for: nil)
     Debug.start()
+    Agent.start()
     hasLaunched = true
 
     // Nothing at launch waits for these
@@ -55,8 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         await Videos.open(pendingFiles)
         pendingLinks.forEach(open(link:))
         _ = await Recorder.recoverInterruptedRecording()
-      } else if CommandLine.arguments.contains("--no-cropper") {
-        // For measuring reKap as it sits in the menu bar
+      } else if CommandLine.arguments.contains("--no-cropper") || CommandLine.arguments.contains("--background") {
+        // For measuring reKap as it sits in the menu bar, and how the `rekap` command starts the
+        // app: to record for an agent, not to show the recording overlay
       } else if !(await Recorder.recoverInterruptedRecording()), await Permissions.ensureScreenCapture(),
         !Settings.bool("recordAudio") || Permissions.hasMicrophoneAccess
       {
@@ -124,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     if isCleaningUp { return .terminateCancel }
     guard Exports.confirmQuit() else { return .terminateCancel }
     Exports.cancelAll()
+    Agent.stop()
 
     // Nothing to wait for: the recordings of this session are dropped and reKap quits
     guard Recorder.isBusy else {
