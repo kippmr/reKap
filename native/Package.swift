@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .executable(name: "rekap-helper", targets: ["rekap-helper"]),
         .executable(name: "reKap", targets: ["reKap"]),
+        .executable(name: "rekap-cli", targets: ["rekap-cli"]),
         .library(name: "ReKapCore", targets: ["ReKapCore"]),
     ],
     targets: [
@@ -33,6 +34,13 @@ let package = Package(
             dependencies: ["ReKapApp"],
             path: "Sources/reKap",
             swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // The `rekap` command for agents and scripts, which asks the running app (docs/agents.md)
+        .executableTarget(
+            name: "rekap-cli",
+            dependencies: ["ReKapCore"],
+            path: "Sources/rekap-cli",
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "ReKapAppTests",

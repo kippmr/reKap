@@ -87,11 +87,19 @@ fs.mkdirSync(path.join(resources, 'bin'), {recursive: true});
 fs.copyFileSync(path.join(products, 'reKap'), executable);
 run('strip', ['-x', executable]);
 
-const binaries = [path.join(products, 'rekap-helper'), ...tools];
+// The `rekap` command for agents (docs/agents.md) is built as `rekap-cli`: next to `reKap`, a
+// product named `rekap` would be the same file on a file system that ignores case
+const binaries = [
+  [path.join(products, 'rekap-helper'), 'rekap-helper'],
+  [path.join(products, 'rekap-cli'), 'rekap'],
+  ...tools.map(tool => [tool, path.basename(tool)]),
+];
 
-for (const binary of binaries) {
-  fs.copyFileSync(binary, path.join(resources, 'bin', path.basename(binary)));
+for (const [binary, name] of binaries) {
+  fs.copyFileSync(binary, path.join(resources, 'bin', name));
 }
+
+run('strip', ['-x', path.join(resources, 'bin', 'rekap')]);
 
 fs.cpSync(path.join(renderer, 'out'), path.join(resources, 'renderer'), {recursive: true});
 fs.copyFileSync(path.join(work, 'preload.js'), path.join(resources, 'preload.js'));
@@ -168,8 +176,8 @@ for (const line of identities.split('\n')) {
   }
 }
 
-for (const binary of binaries) {
-  run('codesign', ['--force', '--sign', identity, path.join(resources, 'bin', path.basename(binary))]);
+for (const [, name] of binaries) {
+  run('codesign', ['--force', '--sign', identity, path.join(resources, 'bin', name)]);
 }
 
 run('codesign', ['--force', '--sign', identity, app]);
