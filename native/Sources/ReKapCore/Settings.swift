@@ -10,7 +10,7 @@ extension Core {
 
   private static let booleanSettings = [
     "showCursor", "highlightClicks", "record60fps", "recordHevc", "loopExports", "recordAudio", "recordSystemAudio", "lossyCompression",
-    "enableShortcuts",
+    "enableShortcuts", "allowAgents",
   ]
 
   private static let objectSettings = ["shortcuts", "cropper", "actionBar"]
@@ -28,6 +28,8 @@ extension Core {
       ("audioInputDeviceId", .string(Core.defaultInputDeviceId)),
       ("lossyCompression", false),
       ("enableShortcuts", true),
+      // Whether agents may record through the `rekap` command and its MCP server (Agent.swift)
+      ("allowAgents", true),
       ("shortcuts", ["triggerCropper": "Command+Shift+5"]),
       ("cropper", [:]),
       ("actionBar", [:]),

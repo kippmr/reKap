@@ -25,6 +25,7 @@ const General = () => {
     record60fps = false,
     recordAudio = false,
     enableShortcuts = false,
+    allowAgents = false,
     loopExports = false,
     lossyCompression = false,
     openOnStartup = false,
@@ -39,6 +40,7 @@ const General = () => {
     record60fps: state.record60fps,
     recordAudio: state.recordAudio,
     enableShortcuts: state.enableShortcuts,
+    allowAgents: state.allowAgents,
     loopExports: state.loopExports,
     lossyCompression: state.lossyCompression,
     openOnStartup: state.openOnStartup,
@@ -148,6 +150,20 @@ const General = () => {
             checked={lossyCompression}
             onChange={() => {
               preferences.toggleSetting('lossyCompression');
+            }}
+          />
+        </Row>
+      </Section>
+
+      <Section title="Agents">
+        <Row
+          label="Let agents record"
+          description="Coding agents can record the screen with the rekap command and its MCP server"
+        >
+          <Switch
+            checked={allowAgents}
+            onChange={() => {
+              preferences.toggleSetting('allowAgents');
             }}
           />
         </Row>

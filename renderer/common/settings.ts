@@ -15,6 +15,8 @@ export type Settings = {
   audioInputDeviceId?: string;
   lossyCompression: boolean;
   enableShortcuts: boolean;
+  // Whether agents may record through the `rekap` command and its MCP server (docs/agents.md)
+  allowAgents: boolean;
   shortcuts: Record<ShortcutName, string>;
   // Transient UI state, reset on every launch
   cropper: Record<string, unknown>;
