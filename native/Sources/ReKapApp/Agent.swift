@@ -22,8 +22,9 @@ private final class AgentSession {
   var stoppedBy: StoppedBy?
   /// Ends a recording with a maximum duration
   var timer: Task<Void, Never>?
-  /// The first `stop_recording`: later ones get the same file
+  /// The last `stop_recording`, and what it asked the file to be: asked again, it gets the same file
   var result: Task<JSON, Error>?
+  var resultOptions = ""
 
   private(set) var outcome: Recorder.Outcome?
   private var waiting: [CheckedContinuation<Recorder.Outcome, Never>] = []
@@ -49,6 +50,7 @@ private final class AgentSession {
 @MainActor
 enum Agent {
   private static var server: AgentSocketServer?
+  private static var observer: NSObjectProtocol?
   /// Oldest first. An agent may collect a recording late, but not forever.
   private static var sessions: [AgentSession] = []
   private static let maxSessions = 20
@@ -56,6 +58,10 @@ enum Agent {
   /// of one is given the rate it was captured at
   private(set) static var captured: [String: (fps: Double?, encoding: String?)] = [:]
   private static let defaultListLength = 20.0
+
+  static func capture(of filePath: String, is capture: (fps: Double?, encoding: String?)) {
+    captured[filePath] = capture
+  }
 
   static var socketPath: String {
     ProcessInfo.processInfo.environment[AgentWire.socketPathVariable] ?? "\(Paths.userData)/\(AgentWire.socketFileName)"
@@ -67,6 +73,15 @@ enum Agent {
     do {
       try FileManager.default.createDirectory(atPath: Paths.userData, withIntermediateDirectories: true)
       server = try AgentSocketServer(path: socketPath) { line in await Agent.answer(line) }
+
+      // Turned off while an agent records: that recording ends there. It is kept, for when agents are let in again.
+      observer = NotificationCenter.default.addObserver(forName: .settingChanged, object: nil, queue: .main) { notification in
+        guard notification.object as? String == "allowAgents" else { return }
+
+        Task { @MainActor in
+          if !Settings.bool("allowAgents"), let session = activeSession { await end(session, .user) }
+        }
+      }
     } catch {
       // reKap works without it
       logWarning("Could not listen for agents: \(error.localizedDescription)")
@@ -74,6 +89,8 @@ enum Agent {
   }
 
   static func stop() {
+    observer.map(NotificationCenter.default.removeObserver)
+    observer = nil
     server?.close()
     server = nil
   }
@@ -99,6 +116,7 @@ enum Agent {
     case .resumeRecording: try await whileRecording { await Recorder.resume() }
     case .exportRecording: try await AgentExport.run(AgentExport.Request(params, inputPath: asString(params["input"])))
     case .listRecordings: listRecordings(limit: asNumber(params["limit"], defaultListLength))
+    case .forgetRecordings: try forgetRecordings(path: params["path"]?.string, missing: asBoolean(params["missing"]))
     }
   }
 
@@ -199,14 +217,17 @@ enum Agent {
     session.target = target
     session.maxDuration = params["maxDuration"]?.number
 
+    // Known from here on: whoever asks while it starts is told about this recording
+    sessions = Array((sessions + [session]).suffix(maxSessions))
+
     guard let started = await Recorder.start(request, headless: Recorder.Headless(capture: capture, onEnd: session.end)) else {
+      sessions.removeAll { $0 === session }
       // Taken between the check and the start, or it did not start: the recorder said why
       guard let outcome = session.outcome else { throw AgentError(.busy, "reKap started recording something else just now") }
       throw toAgentError(outcome.error, fallback: "The recording did not start")
     }
 
     session.started = started
-    sessions = Array((sessions + [session]).suffix(maxSessions))
 
     if let maxDuration = session.maxDuration, !session.hasEnded {
       session.timer = Task { @MainActor in
@@ -246,14 +267,28 @@ enum Agent {
     let id = params["id"]?.string
 
     guard let session = id.map({ id in sessions.first { $0.id == id } }) ?? sessions.last else {
-      throw AgentError(.notRecording, id.map { "There is no recording with the id \($0)" } ?? "No recording was started")
+      throw AgentError(
+        .notRecording, id.map { "There is no recording with the id \($0)" } ?? "No recording was started",
+        hint: id == nil ? nil : "Leave `id` out for the most recent recording. recording_status has the `id` of the one that is running.")
     }
+
+    // Still starting: there is nothing to stop yet
+    while session.started == nil, !session.hasEnded, sessions.contains(where: { $0 === session }) {
+      try? await Task.sleep(nanoseconds: 20_000_000)
+    }
+
+    guard session.started != nil || session.hasEnded else { throw AgentError(.notRecording, "The recording did not start") }
 
     var output = params.object ?? JSONObject()
     output["id"] = nil
+    let options = JSON.object(output).stringified()
 
-    let result = session.result ?? Task { @MainActor in try await finish(session, .object(output)) }
+    // Asked again the same way, or without saying how: the file there is. Asked for another
+    // format, size or place: the recording is saved again that way.
+    let previous = session.result.flatMap { output.keys.isEmpty || session.resultOptions == options ? $0 : nil }
+    let result = previous ?? Task { @MainActor in try await finish(session, .object(output)) }
     session.result = result
+    if previous == nil { session.resultOptions = options }
 
     do {
       return try await result.value
@@ -279,7 +314,10 @@ enum Agent {
     _ = await sessions.first { $0.id == id }?.ended()
 
     output["id"] = .string(id)
-    return try await stopRecording(.object(output))
+    var result = try await stopRecording(.object(output)).object ?? JSONObject()
+    // It ran for as long as was asked: `max-duration` is what start_recording calls that
+    if result["stoppedBy"] == "max-duration" { result["stoppedBy"] = "duration" }
+    return .object(result)
   }
 
   private static func whileRecording(_ action: () async -> Void) async throws -> JSON {
@@ -301,6 +339,33 @@ enum Agent {
 
   // MARK: The video history
 
+  /// Takes videos off the list. Their files are not touched: an agent that wants one gone deletes it itself.
+  private static func forgetRecordings(path: String?, missing: Bool) throws -> JSON {
+    guard path != nil || missing else {
+      throw AgentError(
+        .invalidParams, "forget_recordings: give the `path` of a video, or `missing` for every video whose file is gone",
+        hint: AgentMethod.forgetRecordings.parameterSummary)
+    }
+
+    let forgotten = asList(JSON(any: History.state())).filter { video in
+      (path != nil && (video["filePath"]?.string == path || video["location"]?["filePath"]?.string == path))
+        || (missing && (video["location"]?["status"] == "missing" || video["location"]?["isInTrash"] == true))
+    }
+
+    if let path, forgotten.isEmpty, !missing {
+      throw AgentError(.notFound, "No saved video is listed at \(path)", hint: "list_recordings has the `path` of every video reKap saved.")
+    }
+
+    for video in forgotten {
+      // The core removes from the list it read last
+      _ = History.state()
+      _ = Core.object("history.action", ["action": "remove", "videoId": asString(video["id"]), "located": [[String: Any]]()])
+    }
+
+    if !forgotten.isEmpty { History.changed() }
+    return ["removed": .number(Double(forgotten.count)), "paths": .array(forgotten.compactMap { $0["filePath"] })]
+  }
+
   private static func listRecordings(limit: Double) -> JSON {
     let videos = asList(JSON(any: History.state())).prefix(Int(limit))
 
@@ -310,6 +375,7 @@ enum Agent {
           var recording = JSONObject()
           recording["path"] = video["filePath"]
           for key in ["format", "fileSize", "duration", "width", "height", "fps", "savedAt"] { recording[key] = video[key] }
+          recording["duration"] = video["duration"]?.number.map { .number(($0 * 1000).rounded() / 1000) }
           // `false` when the file was moved away from `path` or deleted since
           recording["isAvailable"] = .bool(video["location"]?["status"] == "available")
           return .object(recording)
@@ -373,8 +439,21 @@ enum AgentExport {
     } catch let error as AgentError {
       throw error
     } catch {
+      var isDirectory: ObjCBool = false
+
+      // The file is there: what is wrong is what it is
+      if FileManager.default.fileExists(atPath: inputPath, isDirectory: &isDirectory) {
+        throw AgentError(
+          .exportFailed,
+          isDirectory.boolValue ? "\(inputPath) is a folder, not a video" : "\(inputPath) is not a video reKap can read",
+          hint: "This takes an mp4 or mov file, such as the `sourcePath` of a recording. A webm, gif or apng cannot be converted again: export from the `sourcePath` it was made from.")
+      }
+
+      // The helper names the file when that is what is wrong
+      let reason = error.localizedDescription
+
       throw AgentError(
-        .notFound, "Could not read a video from \(inputPath): \(error.localizedDescription)",
+        .notFound, reason.contains(inputPath) ? "Could not read a video: \(reason)" : "Could not read a video from \(inputPath): \(reason)",
         hint: "This takes the `sourcePath` of a recording, or another mp4 or mov file. A recording is deleted when reKap quits.")
     }
   }
@@ -411,9 +490,26 @@ enum AgentExport {
     return frames
   }
 
+  /// The export that was asked for last: the next one starts when it is done
+  private static var last: Task<Void, Never>?
+
   /// Saves the video at `inputPath` in the format, size and place that were asked for, and adds
   /// it to the video history. Throws an `AgentError`.
+  ///
+  /// One at a time: two exports of the same video the same way share one conversion, and the
+  /// first to finish would clear it away under the other.
   static func run(_ request: Request) async throws -> JSON {
+    let previous = last
+    let export = Task { @MainActor in
+      await previous?.value
+      return try await convert(request)
+    }
+
+    last = Task { @MainActor in _ = try? await export.value }
+    return try await export.value
+  }
+
+  private static func convert(_ request: Request) async throws -> JSON {
     let info = try await probe(request.inputPath)
     let sourceDuration = number(info["duration"]) ?? 0
     let source = VideoSize(width: number(info["width"]) ?? 0, height: number(info["height"]) ?? 0)
@@ -457,7 +553,9 @@ enum AgentExport {
         size = smaller
       }
     } catch {
-      throw AgentError(.exportFailed, "Could not convert the video to \(format): \(error.localizedDescription)")
+      // Without everything the converter printed on its way there
+      let reason = error.localizedDescription.components(separatedBy: "\n").first ?? ""
+      throw AgentError(.exportFailed, "Could not convert the video to \(format): \(reason)")
     }
 
     do {
@@ -471,7 +569,12 @@ enum AgentExport {
 
     discard(converted)
 
-    let duration = end - start
+    // An export of a recording is asked to be exported again as readily as the recording itself
+    if let capture = Agent.captured[request.inputPath] { Agent.capture(of: destination, is: capture) }
+
+    // What the file itself says, where it can be read: a conversion can end on a longer last frame
+    let written = try? await Helper.runJson(["probe", destination])
+    let duration = (written.flatMap { number($0["duration"]) }).flatMap { $0 > 0 ? $0 : nil } ?? end - start
     async let frames = previewFrames(request.inputPath, start: start, end: end, count: request.previewFrames)
 
     await History.add(

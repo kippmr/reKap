@@ -71,11 +71,17 @@ func serveMCP() {
     guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
     pending.enter()
 
-    // Not waited for: a recording in progress must not hold up the next message
+    let answered = DispatchSemaphore(value: 0)
+
     Task {
       if let answer = await server.answer(line) { output.withLock { write(answer) } }
+      answered.signal()
       pending.leave()
     }
+
+    // A tool call is not waited for: a recording in progress must not hold up the next message.
+    // Everything else is answered before the next line is read, so the answers come in order.
+    if !AgentMCP.isToolCall(line) { answered.wait() }
   }
 
   pending.wait()
@@ -84,6 +90,7 @@ func serveMCP() {
 do {
   switch try AgentCommand.parse(Array(CommandLine.arguments.dropFirst()), cwd: FileManager.default.currentDirectoryPath) {
   case .help(let method): write(AgentCommand.help(method))
+  case .mcpHelp: write(AgentCommand.mcpHelp)
   case .version: write(version)
   case .mcp: serveMCP()
   case .call(let method, let params):
@@ -94,6 +101,7 @@ do {
   write("\(error.message)\n\n\(AgentCommand.help(error.command))", to: .standardError)
   exit(2)
 } catch {
-  write((["error": AgentError(error).payload] as JSON).stringified(), to: .standardError)
+  // Said in the words of the command: `rekap stop`, where reKap says stop_recording
+  write((["error": AgentCommand.wording(AgentError(error)).payload] as JSON).stringified(), to: .standardError)
   exit(1)
 }

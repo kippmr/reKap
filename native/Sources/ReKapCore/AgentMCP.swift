@@ -68,7 +68,7 @@ public struct AgentMCP: Sendable {
     } catch {
       // What went wrong and what to do about it is for the agent to read, like a result
       let payload: JSON = ["error": AgentError(error).payload]
-      return ["content": [["type": "text", "text": .string(payload.stringified())]], "isError": true]
+      return ["content": [["type": "text", "text": .string(payload.stringified())]], "structuredContent": payload, "isError": true]
     }
   }
 
@@ -97,13 +97,22 @@ public struct AgentMCP: Sendable {
     case "ping": return AgentMCP.result(id, [:])
     case "tools/list": return AgentMCP.result(id, ["tools": AgentMCP.tools])
     case "tools/call":
-      guard let tool = AgentMethod(rawValue: asString(params["name"])) else {
-        return AgentMCP.failure(id, .invalidParams, "Unknown tool: \(jsDescription(params["name"]))")
+      guard let name = params["name"]?.string else {
+        return AgentMCP.failure(id, .invalidParams, "tools/call needs the `name` of a tool: \(AgentMethod.names.joined(separator: ", "))")
+      }
+
+      guard let tool = AgentMethod(rawValue: name) else {
+        return AgentMCP.failure(id, .invalidParams, "Unknown tool: \(name). There are: \(AgentMethod.names.joined(separator: ", "))")
       }
 
       return AgentMCP.result(id, await callTool(tool, params["arguments"] ?? .object(JSONObject())))
     default: return AgentMCP.failure(id, .methodNotFound, "Method not found: \(method)")
     }
+  }
+
+  /// Whether `line` calls a tool, which takes as long as reKap takes: everything else is answered at once
+  public static func isToolCall(_ line: String) -> Bool {
+    (try? JSON(parsing: line))?["method"] == "tools/call"
   }
 
   /// Answers one line of the client: the line to write back, if any

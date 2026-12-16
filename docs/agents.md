@@ -2,7 +2,7 @@
 
 Coding agents can record the screen with reKap: a whole display, a region of one or a single window. They get back a video file, ready to attach to a pull request, upload or hand to another tool.
 
-There are two ways in, with the same nine operations:
+There are two ways in, with the same ten operations:
 
 - the **`rekap` command**, for agents that have a shell,
 - an **MCP server** (`rekap mcp`), for agents that take tools.
@@ -97,9 +97,10 @@ A result is one JSON object on stdout:
 - `path` is the file to upload. reKap does not upload anything itself: the agent uses whatever it has for that (`gh`, `curl`, a cloud CLI).
 - `previewFrames` are still pictures spread over the recording. An agent cannot watch a video, but it can look at these to check that it recorded the right thing. Over MCP they are returned as images as well.
 - `sourcePath` is the recording as it was captured, for `export`. It is deleted when reKap quits; the file at `path` is yours.
+- `export` reads mp4 and mov files. A webm, gif or apng cannot be converted again: export from the `sourcePath` it was made from.
 - The file is also listed in reKap's Video History.
 
-A failure is JSON on stderr with the exit code 1 (2 for a command line that could not be understood):
+A failure is JSON on stderr with the exit code 1. A command line that could not be understood is said in plain text with the usage of the command, with the exit code 2. On the command line, messages and hints name the commands (`rekap stop`); over MCP and the socket they name the methods (`stop_recording`):
 
 ```json
 {
@@ -126,17 +127,18 @@ The `code` is stable, the `hint` says what to do about it:
 
 ## The operations
 
-| MCP tool           | command   |                                                                     |
-| ------------------ | --------- | ------------------------------------------------------------------- |
-| `list_targets`     | `targets` | The displays and the open windows, with their ids, sizes and titles |
-| `start_recording`  | `start`   | Start recording and return at once                                  |
-| `stop_recording`   | `stop`    | Stop, save the file and return it                                   |
-| `record`           | `record`  | Record for a number of seconds: start, wait and stop in one call    |
-| `recording_status` | `status`  | What is being recorded, and whether reKap may record the screen     |
-| `pause_recording`  | `pause`   | Pause: the time until `resume` is left out of the video             |
-| `resume_recording` | `resume`  |                                                                     |
-| `export_recording` | `export`  | Save an existing video in another format or size, or a part of it   |
-| `list_recordings`  | `list`    | The videos reKap saved earlier                                      |
+| MCP tool            | command   |                                                                     |
+| ------------------- | --------- | ------------------------------------------------------------------- |
+| `list_targets`      | `targets` | The displays and the open windows, with their ids, sizes and titles |
+| `start_recording`   | `start`   | Start recording and return at once                                  |
+| `stop_recording`    | `stop`    | Stop, save the file and return it                                   |
+| `record`            | `record`  | Record for a number of seconds: start, wait and stop in one call    |
+| `recording_status`  | `status`  | What is being recorded, and whether reKap may record the screen     |
+| `pause_recording`   | `pause`   | Pause: the time until `resume` is left out of the video             |
+| `resume_recording`  | `resume`  |                                                                     |
+| `export_recording`  | `export`  | Save an existing video in another format or size, or a part of it   |
+| `list_recordings`   | `list`    | The videos reKap saved earlier                                      |
+| `forget_recordings` | `forget`  | Take videos off that list, without deleting their files             |
 
 What to record is a `target`:
 
@@ -148,7 +150,7 @@ What to record is a `target`:
 | A window         | `{"type": "window", "app": "Safari", "title": "Checkout"}`                     | `--window Safari --title Checkout` |
 | A window, by id  | `{"type": "window", "windowId": 26065}`                                        | `--window-id 26065`                |
 
-- Rectangles are in points, from the top-left corner of the display.
+- Rectangles are in points, from the top-left corner of the display. The video is in pixels: twice as many on a Retina display.
 - `app` is the name of an application or its bundle identifier, in any case. An application with exactly that name wins over one whose name contains it. Of several windows the frontmost one is recorded, and the result says which one that was.
 - A window is recorded by itself: it is followed when it moves and stays whole when other windows cover it. It has to be on screen, not minimized or hidden.
 
@@ -166,6 +168,10 @@ The output options (`stop`, `record` and `export`):
 | `previewFrames` | How many pictures to return, 0 to 12. Default 3.                                                                                                                                  |
 
 While an agent records, the menu bar icon shows it like any other recording, and clicking it stops the recording. The agent still gets the file when it asks for it (`stoppedBy` is then `user`).
+
+Turning off "Let agents record" while an agent records stops that recording the same way. It is kept, and collected with `stop` once agents are let in again.
+
+`stop` can be called again: without options, or with the same ones, it returns the file it saved. With another format, size or `output` it saves the same recording again that way, so one recording can become an mp4 and a gif without `export`. `stoppedBy` says who ended it: `request`, `max-duration` (`duration` for `record`) or `user`.
 
 ## How it works
 

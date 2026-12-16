@@ -82,7 +82,7 @@ public struct Schema: Sendable {
       let names = properties.map(\.name)
       let takes = path == "params" && !names.isEmpty ? ", it takes: \(names.joined(separator: ", "))" : ""
 
-      return required.filter { !object.has($0) }.map { "\(path) must have required property '\($0)'" }
+      return required.filter { !object.has($0) }.map { "\(path).\($0) is required" }
         + object.keys.filter { !names.contains($0) }.map { "\(path) has no “\($0)”\(takes)" }
         + properties.flatMap { property in object[property.name].map { property.schema.problems(in: $0, at: "\(path).\(property.name)") } ?? [] }
     }
@@ -113,7 +113,7 @@ public struct AgentError: LocalizedError, Equatable, Sendable {
       case .agentsDisabled: "The user turned off control by agents. Ask them to turn on “Let agents record” in the reKap preferences."
       case .notRunning: "reKap is not running and could not be started. Ask the user to open reKap."
       case .busy: "Only one recording runs at a time. Call stop_recording first, or wait until recording_status reports idle."
-      case .notRecording: "Nothing to stop or pause: call start_recording first."
+      case .notRecording: "Nothing is being recorded: start_recording starts a recording, recording_status says what is running."
       case .notFound: "Call list_targets to see the displays and windows that can be recorded."
       case .screenPermission:
         "reKap is not allowed to record the screen. Ask the user to allow reKap under System Settings > Privacy & Security > Screen & System Audio Recording, then to open reKap again. Trying again before that will fail the same way."
@@ -169,12 +169,13 @@ public enum AgentMethod: String, CaseIterable, Sendable {
   case resumeRecording = "resume_recording"
   case exportRecording = "export_recording"
   case listRecordings = "list_recordings"
+  case forgetRecordings = "forget_recordings"
 
   public static let formats = ["gif", "mp4", "webm", "apng", "av1", "hevc"]
   public static let defaultFormat = "webm"
 
   private static let rectangle = Schema.object(
-    "region: the rectangle to record, in points from the top-left corner of the display",
+    "region: the rectangle to record, in points from the top-left corner of the display. The video is in pixels: twice as many on a Retina display",
     required: [
       ("x", .number("Left edge")), ("y", .number("Top edge")), ("width", .number("Width", minimum: 2)),
       ("height", .number("Height", minimum: 2)),
@@ -247,6 +248,7 @@ public enum AgentMethod: String, CaseIterable, Sendable {
     case .resumeRecording: "resume"
     case .exportRecording: "export"
     case .listRecordings: "list"
+    case .forgetRecordings: "forget"
     }
   }
 
@@ -258,7 +260,7 @@ public enum AgentMethod: String, CaseIterable, Sendable {
     case .startRecording:
       "Start recording a display, a region of one or a window, and return at once. Use this to record while you do something else, such as driving the application being recorded, then call stop_recording to get the file. Only one recording runs at a time."
     case .stopRecording:
-      "Stop the recording and save it as a video file. Returns the absolute path of the file, ready to upload or attach, with its size, duration and dimensions, and still pictures to check it by. Also collects a recording that already ended by itself (`maxDuration`, or stopped by the user). Calling it again returns the same file: use export_recording for another format."
+      "Stop the recording and save it as a video file. Returns the absolute path of the file, ready to upload or attach, with its size, duration and dimensions, and still pictures to check it by. Also collects a recording that already ended by itself (`maxDuration`, or stopped by the user). Calling it again returns the same file; called again with another format, size or `output`, it saves the recording again that way."
     case .record:
       "Record for a fixed number of seconds and return the saved video file: start_recording, a wait and stop_recording in one call. The call takes as long as the recording plus the encoding, so for more than about 30 seconds use start_recording and stop_recording."
     case .recordingStatus:
@@ -268,6 +270,8 @@ public enum AgentMethod: String, CaseIterable, Sendable {
     case .exportRecording:
       "Save a video that already exists (the `sourcePath` of a recording, or any mp4 or mov file) in another format or size, or cut down to a part of it."
     case .listRecordings: "The videos reKap saved earlier, newest first, with where each file is now."
+    case .forgetRecordings:
+      "Remove videos from the list reKap keeps of what it saved: the one saved at `path`, or with `missing` every one whose file is gone. The files themselves are never deleted. Use this to clean up after recordings that were only a test."
     }
   }
 
@@ -296,11 +300,31 @@ public enum AgentMethod: String, CaseIterable, Sendable {
           ("end", .number("Where the part to keep ends, in seconds", minimum: 0)),
         ])
     case .listRecordings: .object(optional: [("limit", .integer("How many to return. Default 20", minimum: 1, maximum: 500))])
+    case .forgetRecordings:
+      .object(
+        optional: [
+          ("path", .string("Absolute path the video was saved at: `path` from list_recordings")),
+          ("missing", .boolean("Remove every video whose file is in the Trash, was deleted or cannot be found any more")),
+        ])
     }
   }
 
   /// The parameter the first argument of the command stands for
-  public var positional: String? { self == .exportRecording ? "input" : nil }
+  public var positional: String? {
+    switch self {
+    case .exportRecording: "input"
+    case .forgetRecordings: "path"
+    default: nil
+    }
+  }
+
+  /// What the method takes, for whoever got it wrong
+  public var parameterSummary: String {
+    let schema = params
+    guard !schema.properties.isEmpty else { return "\(rawValue) takes no parameters." }
+    let names = schema.properties.map { schema.required.contains($0.name) ? "\($0.name) (required)" : $0.name }
+    return "\(rawValue) takes: \(names.joined(separator: ", "))."
+  }
 
   /// The tools that change nothing
   public var isReadOnly: Bool { [.listTargets, .recordingStatus, .listRecordings].contains(self) }
@@ -310,7 +334,7 @@ public enum AgentMethod: String, CaseIterable, Sendable {
   /// Throws an `invalid-params` error that says what is wrong with `params`, unless they are what the method takes
   public func check(_ params: JSON) throws {
     let problems = self.params.problems(in: params)
-    if !problems.isEmpty { throw AgentError(.invalidParams, "\(rawValue): \(problems.joined(separator: "; "))") }
+    if !problems.isEmpty { throw AgentError(.invalidParams, "\(rawValue): \(problems.joined(separator: "; "))", hint: parameterSummary) }
   }
 }
 

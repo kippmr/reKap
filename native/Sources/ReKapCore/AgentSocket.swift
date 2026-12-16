@@ -48,24 +48,32 @@ private enum Socket {
     return true
   }
 
-  /// Calls `onLine` for every line until the other side closes, a line is too long or `onLine` returns `false`
-  static func readLines(_ descriptor: Int32, _ onLine: (String) -> Bool) {
+  /// Calls `onLine` for every line until the other side closes, a line is too long or `onLine`
+  /// returns `false`. What was sent last counts as a line without its line break. Returns `false`
+  /// when it stopped at a line that is too long.
+  @discardableResult
+  static func readLines(_ descriptor: Int32, _ onLine: (String) -> Bool) -> Bool {
     var pending = [UInt8]()
     var buffer = [UInt8](repeating: 0, count: 64 * 1024)
 
     while true {
       let count = buffer.withUnsafeMutableBytes { Darwin.read(descriptor, $0.baseAddress, $0.count) }
       if count < 0 && errno == EINTR { continue }
-      guard count > 0 else { return }
+      guard count > 0 else {
+        let last = String(decoding: pending, as: UTF8.self)
+        if !last.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { _ = onLine(last) }
+        return true
+      }
+
       pending += buffer[..<count]
 
       while let end = pending.firstIndex(of: UInt8(ascii: "\n")) {
         let line = String(decoding: pending[..<end], as: UTF8.self)
         pending.removeSubrange(...end)
-        if !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !onLine(line) { return }
+        if !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !onLine(line) { return true }
       }
 
-      if pending.count > AgentWire.maxLineLength { return }
+      if pending.count > AgentWire.maxLineLength { return false }
     }
   }
 }
@@ -88,7 +96,7 @@ public final class AgentSocketServer: @unchecked Sendable {
 
     // Nobody can connect before `listen`, and by then only the user can: there is no moment where
     // others can. (Not with `umask`: that is the whole process's, and other threads create files.)
-    guard Socket.with(address, { bind(descriptor, $0, $1) }) == 0, chmod(path, 0o600) == 0, listen(descriptor, 16) == 0 else {
+    guard Socket.with(address, { bind(descriptor, $0, $1) }) == 0, chmod(path, 0o600) == 0, listen(descriptor, SOMAXCONN) == 0 else {
       let reason = String(cString: strerror(errno))
       Darwin.close(descriptor)
       throw AgentError(.internal, "Could not listen on \(path): \(reason)")
@@ -118,7 +126,7 @@ public final class AgentSocketServer: @unchecked Sendable {
   private func serve(_ client: Int32) {
     // Answered one after the other, and written from one place. A client that went away is not
     // our problem: what it asked for carries on (`record`).
-    Socket.readLines(client) { line in
+    let wasReadable = Socket.readLines(client) { line in
       let done = DispatchSemaphore(value: 0)
       let answer = self.answer
 
@@ -129,6 +137,12 @@ public final class AgentSocketServer: @unchecked Sendable {
 
       done.wait()
       return true
+    }
+
+    // Said before hanging up, for whoever is still listening
+    if !wasReadable {
+      let error = AgentError(.invalidRequest, "A request is one line of at most \(AgentWire.maxLineLength) bytes")
+      _ = Socket.write(client, AgentWire.response(id: nil, error: error) + "\n")
     }
 
     Darwin.close(client)

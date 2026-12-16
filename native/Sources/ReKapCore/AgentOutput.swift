@@ -26,6 +26,8 @@ public enum AgentOutput {
   public static let maxConversions = 4
   /// Below this a recording of a screen is no longer legible
   static let narrowestWidth = 320.0
+  /// In seconds
+  static let shortestPart = 0.05
 
   private static let formatsByExtension = [".mp4": "mp4", ".webm": "webm", ".gif": "gif", ".apng": "apng"]
 
@@ -54,7 +56,8 @@ public enum AgentOutput {
   /// The size of the video: the size of its source, scaled down when that is wider than `maxWidth`
   public static func fit(_ source: VideoSize, maxWidth: Double?) -> VideoSize {
     guard let maxWidth, maxWidth < source.width else { return source }
-    return source.scaled(toWidth: max(maxWidth, 2))
+    // A video has an even number of pixels each way: the even width below the limit, never above it
+    return source.scaled(toWidth: max((maxWidth / 2).rounded(.down) * 2, 2))
   }
 
   /// A smaller size for a video that came out `excess` times the size it may be, or `nil` when it
@@ -82,13 +85,22 @@ public enum AgentOutput {
         "Nothing is left of the video between \(jsString(start ?? 0)) s and \(jsString(end ?? duration)) s: it lasts \(jsString(duration)) s")
     }
 
+    // Less than a frame of the slowest video there is to make: no converter makes a file of it
+    guard part.end - part.start >= shortestPart - 0.000_001 else {
+      throw AgentError(
+        .invalidParams,
+        "The part between \(jsString(part.start)) s and \(jsString(part.end)) s is too short to be a video: keep at least \(jsString(shortestPart)) s")
+    }
+
     return part
   }
 
   /// A recording only has frames where the picture changed, so what its file says about its frame
   /// rate depends on what was on screen: the rate it was captured at wins when that is known.
+  /// When it is not, a file that says it is slower than an animation is taken to be a recording of
+  /// a screen that hardly changed, not a video that cannot be played any faster.
   public static func fps(requested: Double?, captured: Double?, probed: Double, format: String) -> Double {
-    let source = max(1, (captured ?? probed).rounded())
+    let source = max(1, (captured ?? max(probed, defaultAnimationFps)).rounded())
     return isAnimation(format) ? min(requested ?? defaultAnimationFps, source, Conversion.maxGifFps) : min(requested ?? source, source)
   }
 
@@ -119,7 +131,7 @@ public enum AgentOutput {
         throw AgentError(
           .invalidParams,
           "“\(Path.basename(destination))” does not end in .\(fileExtension), the extension of the \(format) format",
-          hint: "Name the file after its format (\(formatsByExtension.keys.sorted().joined(separator: ", "))), or give a directory and let reKap name it.")
+          hint: "A \(format) file is named .\(fileExtension). Name the file after its format, or give a directory and let reKap name it.")
       }
 
       try FileManager.default.createDirectory(atPath: Path.dirname(destination), withIntermediateDirectories: true)

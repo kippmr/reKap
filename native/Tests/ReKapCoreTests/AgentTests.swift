@@ -31,8 +31,8 @@ private func code(_ body: () throws -> Void) -> AgentError.Code? {
 // MARK: The contract
 
 @Test func everyMethodHasACommandAndADescription() {
-  #expect(AgentMethod.allCases.count == 9)
-  #expect(Set(AgentMethod.allCases.map(\.command)).count == 9)
+  #expect(AgentMethod.allCases.count == 10)
+  #expect(Set(AgentMethod.allCases.map(\.command)).count == 10)
   #expect(AgentMethod.allCases.allSatisfy { !$0.description.isEmpty && $0.params.kind == .object })
 }
 
@@ -56,7 +56,7 @@ private func code(_ body: () throws -> Void) -> AgentError.Code? {
       "params.duration must be >= 0.5",
     ])
 
-  #expect(AgentMethod.record.params.problems(in: [:]) == ["params must have required property 'target'", "params must have required property 'duration'"])
+  #expect(AgentMethod.record.params.problems(in: [:]) == ["params.target is required", "params.duration is required"])
   #expect(AgentMethod.stopRecording.params.problems(in: ["maxWidth": 100.5, "mute": "yes"]) == ["params.maxWidth must be integer", "params.mute must be boolean"])
   #expect(AgentMethod.listTargets.params.problems(in: "nope") == ["params must be object"])
   #expect(AgentMethod.startRecording.params.problems(in: ["target": ["type": "region", "region": ["x": 0, "y": 0, "width": 1, "height": 10]]]) == ["params.target.region.width must be >= 2"])
@@ -178,7 +178,8 @@ private func code(_ body: () throws -> Void) -> AgentError.Code? {
   let source = VideoSize(width: 1920, height: 1080)
   #expect(AgentOutput.fit(source, maxWidth: nil) == source)
   #expect(AgentOutput.fit(source, maxWidth: 4000) == source)
-  #expect(AgentOutput.fit(source, maxWidth: 481) == VideoSize(width: 482, height: 270))
+  #expect(AgentOutput.fit(source, maxWidth: 481) == VideoSize(width: 480, height: 270))
+  #expect(AgentOutput.fit(source, maxWidth: 17).width == 16)
 
   // Twice too big: about 0.64 times as wide. Hopelessly too big: never below 0.4 times at once.
   #expect(AgentOutput.shrink(source, excess: 2) == VideoSize(width: 1222, height: 688))
@@ -195,11 +196,17 @@ private func code(_ body: () throws -> Void) -> AgentError.Code? {
   #expect(try AgentOutput.part(start: nil, end: nil, duration: 10) == (0, 10))
   #expect(try AgentOutput.part(start: 2, end: 30, duration: 10) == (2, 10))
   #expect(code { _ = try AgentOutput.part(start: 12, end: nil, duration: 10) } == .invalidParams)
+  #expect(code { _ = try AgentOutput.part(start: 3, end: 3.01, duration: 10) } == .invalidParams)
+  #expect(try AgentOutput.part(start: 3, end: 3.05, duration: 10) == (3, 3.05))
 
   #expect(AgentOutput.fps(requested: nil, captured: 60, probed: 12.4, format: "webm") == 60)
   #expect(AgentOutput.fps(requested: 120, captured: nil, probed: 29.97, format: "mp4") == 30)
   #expect(AgentOutput.fps(requested: nil, captured: 60, probed: 60, format: "gif") == 15)
   #expect(AgentOutput.fps(requested: 60, captured: 60, probed: 60, format: "gif") == 50)
+  // A file of a screen that hardly changed says little about how fast it can be played
+  #expect(AgentOutput.fps(requested: nil, captured: nil, probed: 1, format: "gif") == 15)
+  #expect(AgentOutput.fps(requested: nil, captured: nil, probed: 1, format: "mp4") == 15)
+  #expect(AgentOutput.fps(requested: 5, captured: nil, probed: 1, format: "gif") == 5)
 }
 
 @Test func decidesWhereTheFileGoes() throws {
@@ -278,9 +285,49 @@ private func code(_ body: () throws -> Void) -> AgentError.Code? {
   #expect(message(["record", "--mute=yes"]) == "--mute does not take a value")
   #expect(message(["status", "extra"]) == "Unexpected argument “extra”")
   #expect(message(["export", "a.mp4", "b.mp4"]) == "Unexpected argument “b.mp4”")
+  #expect(message(["record", "--region", "abc"]) == "--region takes four numbers, x,y,width,height, not “abc”")
+  #expect(message(["record", "--region", "1,2,,4"]) == "--region takes four numbers, x,y,width,height, not “1,2,,4”")
+
+  // What reKap would refuse is said here, about the options
+  #expect(message(["record", "--region", "0,0,10,10"]) == "rekap record needs --duration <number>")
+  #expect(message(["export"]) == "rekap export needs <input>: Absolute path of the video to convert")
+  #expect(message(["export", "a.mp4", "--format", "avi"]) == "--format must be one of: gif, mp4, webm, apng, av1, hevc")
+  #expect(message(["record", "--duration", "0.1"]) == "--duration must be >= 0.5")
+  #expect(message(["start", "--region", "0,0,1,10"]) == "--region.width must be >= 2")
+  #expect(message(["list", "--limit", "1.5"]) == "--limit must be integer")
+  #expect(message(["forget"]) == "rekap forget needs the [path] of a video, or --missing")
+  #expect(message(["forget", "--missing"]) == nil)
+  #expect(message(["export", ""]) == "<input> is empty")
+  #expect(message(["start", "--region", "0,0,10,10", "--window", "Safari"]) == "--region and --window do not go together: a window is recorded whole")
+  #expect(message(["start", "--window-id", "4", "--region=0,0,10,10"]) == "--region and --window-id do not go together: a window is recorded whole")
+  #expect(message(["start", "--window", "Safari", "--title", "Inbox"]) == nil)
+  #expect(message(["stop", "--output", "/nowhere/clip.bmp"])?.hasPrefix("--output “clip.bmp” does not end in .webm, the extension of the webm format") == true)
+  #expect(message(["stop", "--output", "/nowhere/clip.mp4", "--format", "gif"])?.hasPrefix("--output “clip.mp4” does not end in .gif") == true)
+  #expect(message(["stop", "--output", "/nowhere/clip.mp4", "--format", "hevc"]) == nil)
+  #expect(message(["stop", "--output", "/nowhere/clips/"]) == nil)
+  #expect(message(["stop", "--output", "/tmp"]) == nil)
 }
 
-@Test func writesItsHelpFromTheSameTable() {
+@Test func forgetsByAPathRelativeToWhereTheCommandRuns() throws {
+  #expect(try AgentCommand.parse(["forget", "clips/a.mp4"], cwd: "/work") == .call(.forgetRecordings, ["path": "/work/clips/a.mp4"]))
+  #expect(try AgentCommand.parse(["forget", "--missing"], cwd: "/work") == .call(.forgetRecordings, ["missing": true]))
+}
+
+@Test func saysItInTheWordsOfTheCommand() {
+  #expect(AgentCommand.wording("Call list_targets, then start_recording or record.") == "Call `rekap targets`, then `rekap start` or record.")
+  #expect(AgentCommand.wording("with `maxDuration`, or `microphone: false`") == "with `--max-duration`, or `--no-microphone`")
+  #expect(AgentCommand.wording("the `id` and the `path`") == "the `id` and the `path`")
+
+  let error = AgentCommand.wording(AgentError(.notRecording, "No recording is running"))
+  #expect(error.code == .notRecording)
+  #expect(error.hint == "Nothing is being recorded: `rekap start` starts a recording, `rekap status` says what is running.")
+
+  // No help names a method where a command is typed
+  let help = ([AgentCommand.help()] + AgentMethod.allCases.map { AgentCommand.help($0) }).joined()
+  #expect(AgentMethod.allCases.filter { $0.rawValue != $0.command }.allSatisfy { !help.contains($0.rawValue) })
+}
+
+@Test func writesItsHelpFromTheSameTable() throws {
   let overview = AgentCommand.help()
   #expect(AgentMethod.allCases.allSatisfy { overview.contains("  \($0.command) ") })
   #expect(overview.contains("  record   Record for a fixed number of seconds and return the saved video file\n"))
@@ -290,6 +337,20 @@ private func code(_ body: () throws -> Void) -> AgentError.Code? {
   #expect(help.contains("  --max-width <number>"))
   #expect(help.contains("  --mute "))
   #expect(AgentCommand.help(.recordingStatus) == "Usage: rekap status\n\n\(AgentMethod.recordingStatus.description)")
+
+  // What has to be given is in the usage, and what happens when nothing says what to record
+  let record = AgentCommand.help(.record)
+  #expect(record.hasPrefix("Usage: rekap record --duration <number> [options]\n"))
+  #expect(record.contains(" Required. How long to record, in seconds\n"))
+  #expect(record.hasSuffix("and without any of these the whole display."))
+  #expect(AgentCommand.help(.forgetRecordings).hasPrefix("Usage: rekap forget [path] [options]\n"))
+  #expect(AgentCommand.help(.startRecording).contains("`rekap stop`"))
+
+  #expect(try AgentCommand.parse(["help", "mcp"], cwd: "/") == .mcpHelp)
+  #expect(try AgentCommand.parse(["mcp", "--help"], cwd: "/") == .mcpHelp)
+  #expect(try AgentCommand.parse(["mcp"], cwd: "/") == .mcp)
+  #expect(AgentCommand.mcpHelp.contains("one JSON-RPC 2.0 message per line"))
+  #expect(AgentCommand.mcpHelp.contains("  stop_recording     rekap stop"))
 }
 
 // MARK: The MCP server
@@ -358,6 +419,10 @@ private func server() -> AgentMCP {
   #expect(await server().handle(["jsonrpc": "2.0", "id": 1, "result": [:]]) == nil)
   #expect(try JSON(parsing: await server().answer("{oops") ?? "")["error"]?["code"] == -32700)
   #expect(await server().answer(#"{"jsonrpc": "2.0", "method": "notifications/initialized"}"#) == nil)
+  // Only a tool call may be answered after what was sent later
+  #expect(AgentMCP.isToolCall(#"{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record"}}"#))
+  #expect(!AgentMCP.isToolCall(#"{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}"#))
+  #expect(!AgentMCP.isToolCall("{oops"))
 }
 
 // MARK: The socket

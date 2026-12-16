@@ -121,9 +121,66 @@ struct AgentTests {
     #expect(warning.contains("over the 100 asked for"))
   }
 
+  @Test func forgetsVideosWithoutTouchingTheirFiles() async throws {
+    let export = { (name: String) in
+      try await self.ask(
+        .exportRecording, ["input": .string(Setup.input), "output": .string("\(self.output)/forget/\(name)"), "end": 1, "maxWidth": 200, "previewFrames": 0])
+    }
+
+    let kept = asString(try await export("kept.webm")["path"])
+    let deleted = asString(try await export("deleted.webm")["path"])
+    let alsoDeleted = asString(try await export("also-deleted.webm")["path"])
+    let untouched = asString(try await export("untouched.webm")["path"])
+    let listed = { asList(try await self.ask(.listRecordings, ["limit": 500])["recordings"]).map { asString($0["path"]) } }
+    #expect(try await listed().contains(kept))
+
+    // By its path: the entry goes, the file stays
+    let forgotten = try await ask(.forgetRecordings, ["path": .string(kept)])
+    #expect(forgotten["removed"] == 1)
+    #expect(forgotten["paths"] == [.string(kept)])
+    #expect(FileManager.default.fileExists(atPath: kept))
+    #expect(try await !listed().contains(kept))
+    #expect(await code(.forgetRecordings, ["path": .string(kept)]) == .notFound)
+    #expect(await code(.forgetRecordings) == .invalidParams)
+
+    // Every one whose file is gone, and no other
+    try FileManager.default.removeItem(atPath: deleted)
+    try FileManager.default.removeItem(atPath: alsoDeleted)
+    let cleaned = asList(try await ask(.forgetRecordings, ["missing": true])["paths"])
+    #expect(cleaned.contains(.string(deleted)) && cleaned.contains(.string(alsoDeleted)) && !cleaned.contains(.string(untouched)))
+    let left = try await listed()
+    #expect(!left.contains(deleted) && !left.contains(alsoDeleted) && left.contains(untouched))
+    #expect(try await ask(.forgetRecordings, ["missing": true])["removed"] == 0)
+  }
+
+  @Test func anExportOfAnExportKeepsItsRateAndSaysHowLongTheFileIs() async throws {
+    let mp4 = try await ask(
+      .exportRecording, ["input": .string(Setup.input), "output": .string("\(output)/rate.mp4"), "end": 1.5, "maxWidth": 200, "previewFrames": 0])
+    let written = await Setup.info(asString(mp4["path"]))
+    #expect(mp4["duration"] == .number(((number(written["duration"]) ?? 0) * 1000).rounded() / 1000))
+
+    let gif = try await ask(
+      .exportRecording, ["input": mp4["path"] ?? "", "output": .string("\(output)/rate.gif"), "maxWidth": 100, "previewFrames": 0])
+    #expect(gif["fps"] == 15)
+    #expect(gif["duration"] == mp4["duration"])
+  }
+
+  @Test func theSameExportAskedForAtOnceIsMadeForEachOne() async throws {
+    // They share one conversion: the first to finish must not clear it away under the others
+    async let first = ask(.exportRecording, ["input": .string(Setup.input), "output": .string("\(output)/twice/"), "end": 1, "maxWidth": 200, "previewFrames": 0])
+    async let second = ask(.exportRecording, ["input": .string(Setup.input), "output": .string("\(output)/twice/"), "end": 1, "maxWidth": 200, "previewFrames": 0])
+    let paths = [asString(try await first["path"]), asString(try await second["path"])]
+    #expect(Set(paths).count == 2)
+    #expect(paths.allSatisfy { FileManager.default.fileExists(atPath: $0) })
+  }
+
   @Test func saysWhatIsWrongWithAnExport() async {
     #expect(await code(.exportRecording, ["input": "relative.mp4"]) == .invalidParams)
     #expect(await code(.exportRecording, ["input": "/no/such/video.mp4"]) == .notFound)
+    // There, but not a video
+    #expect(await code(.exportRecording, ["input": .string(Setup.scratch)]) == .exportFailed)
+    #expect(await code(.exportRecording, ["input": .string(#filePath)]) == .exportFailed)
+    #expect(await code(.exportRecording, ["input": .string(Setup.input), "start": 1, "end": 1.01]) == .invalidParams)
     #expect(await code(.exportRecording, ["input": .string(Setup.input), "start": 500]) == .invalidParams)
     #expect(await code(.exportRecording, ["input": .string(Setup.input), "output": .string("\(output)/clip.mov")]) == .invalidParams)
     #expect(await code(.exportRecording, ["input": .string(Setup.input), "output": "videos/clip.mp4"]) == .invalidParams)

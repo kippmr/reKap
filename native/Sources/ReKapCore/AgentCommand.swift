@@ -14,6 +14,7 @@ public struct UsageError: Error, Equatable {
 public enum AgentInvocation: Equatable {
   case call(AgentMethod, JSON)
   case help(AgentMethod?)
+  case mcpHelp
   case mcp
   case version
 }
@@ -23,6 +24,7 @@ public struct CommandOption: Sendable {
   /// What the value is, for the help. Without it the option is a switch (`--mute`, `--no-mute`).
   public let placeholder: String?
   public let description: String
+  public var isRequired = false
   /// Where in the request the value goes: a parameter, or a part of the target
   let key: String
   let isTarget: Bool
@@ -36,7 +38,7 @@ public enum AgentCommand {
   }
 
   /// Relative to where the command runs, which reKap knows nothing about
-  private static let pathProperties: Set<String> = ["input", "output"]
+  private static let pathProperties: Set<String> = ["input", "output", "path"]
 
   private static func number(_ flag: String, _ text: String) throws -> Double {
     guard !text.trimmingCharacters(in: .whitespaces).isEmpty, let number = Double(text.trimmingCharacters(in: .whitespaces)), number.isFinite else {
@@ -74,8 +76,13 @@ public enum AgentCommand {
   }
 
   private static func region(_ text: String) throws -> JSON {
-    let numbers = try text.components(separatedBy: ",").map { try number("region", $0) }
-    guard numbers.count == 4 else { throw UsageError(message: "--region takes four numbers, x,y,width,height, not “\(text)”") }
+    let parts = text.components(separatedBy: ",")
+    let numbers = parts.compactMap { try? number("region", $0) }
+
+    guard numbers.count == 4, parts.count == 4 else {
+      throw UsageError(message: "--region takes four numbers, x,y,width,height, not “\(text)”")
+    }
+
     return AgentRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]).json
   }
 
@@ -107,7 +114,66 @@ public enum AgentCommand {
 
     return (properties.contains { $0.name == "target" } ? targetOptions : [])
       // The positional parameter is given as the argument of the command
-      + properties.filter { $0.name != "target" && $0.name != method.positional }.map { option($0.name, $0.schema) }
+      + properties.filter { $0.name != "target" && $0.name != method.positional }.map {
+        var option = option($0.name, $0.schema)
+        option.isRequired = method.params.required.contains($0.name)
+        return option
+      }
+  }
+
+  // MARK: - In the words of the command
+
+  /// The descriptions, hints and errors of reKap are written for all three ways in and name the
+  /// methods and their parameters. Here they name what is typed instead: `stop_recording` is
+  /// `rekap stop`, `maxDuration` is `--max-duration`.
+  public static func wording(_ text: String) -> String {
+    let commands = AgentMethod.allCases.filter { $0.rawValue != $0.command }.reduce(text) { text, method in
+      text.replacingOccurrences(of: "\\b\(method.rawValue)\\b", with: "`rekap \(method.command)`", options: .regularExpression)
+    }
+
+    // Only where a parameter is named as one: `id` or `path` are also what a result has
+    let named = ["maxDuration", "maxWidth", "maxBytes", "previewFrames", "format", "output", "missing", "fps", "start", "end"]
+
+    return named.reduce(commands.replacingOccurrences(of: "`microphone: false`", with: "`--no-microphone`")) { text, name in
+      text.replacingOccurrences(of: "`\(name)`", with: "`--\(flag(name))`")
+    }
+  }
+
+  public static func wording(_ error: AgentError) -> AgentError {
+    AgentError(error.code, wording(error.message), hint: error.hint.map(wording))
+  }
+
+  /// What is wrong with the parameters the arguments came to, said about the arguments
+  private static func problem(with params: JSONObject, of method: AgentMethod, _ options: [CommandOption]) -> String? {
+    let schema = method.params
+
+    if let missing = schema.required.first(where: { $0 != "target" && !params.has($0) }) {
+      if missing == method.positional {
+        return "rekap \(method.command) needs <\(missing)>: \(firstSentence(wording(schema.property(missing)?.description ?? "")))"
+      }
+
+      let option = options.first { $0.key == missing && !$0.isTarget }
+      return "rekap \(method.command) needs --\(flag(missing))\(option?.placeholder.map { " <\($0)>" } ?? "")"
+    }
+
+    if method == .forgetRecordings, params.keys.isEmpty { return "rekap forget needs the [path] of a video, or --missing" }
+
+    // A name that does not go with the format: a directory is told apart from a file here, where the path is
+    if let output = params["output"]?.string, !output.hasSuffix("/"), Files.status(output)?.isDirectory != true {
+      let format = AgentOutput.format(params["format"]?.string, output: output)
+
+      if AgentMethod.formats.contains(format), !AgentOutput.hasExtension(output, of: format) {
+        let fileExtension = Conversion.formatExtension(format)
+        return
+          "--output “\(Path.basename(output))” does not end in .\(fileExtension), the extension of the \(format) format: name the file after its format, or give a directory (ending in /) and let reKap name it"
+      }
+    }
+
+    guard let first = schema.problems(in: .object(params)).first else { return nil }
+
+    return options.sorted { $0.key.count > $1.key.count }.reduce(first) { text, option in
+      text.replacingOccurrences(of: "params.\(option.isTarget ? "target." : "")\(option.key)", with: "--\(option.flag)")
+    }
   }
 
   public static func method(ofCommand command: String) -> AgentMethod? {
@@ -176,8 +242,18 @@ public enum AgentCommand {
       throw UsageError(message: "Unexpected argument “\(unexpected)”", command: method)
     }
 
+    if let positional = method.positional, positionals.first?.isEmpty == true {
+      throw UsageError(message: "<\(positional)> is empty", command: method)
+    }
+
     if let positional = method.positional, let first = positionals.first {
       params[positional] = .string(pathProperties.contains(positional) ? absolute(first, cwd: cwd) : first)
+    }
+
+    // One or the other: said, instead of quietly recording the whole window
+    if target.has("region"), let window = ["app", "title", "windowId"].first(where: target.has) {
+      let flag = targetOptions.first { $0.key == window }?.flag ?? window
+      throw UsageError(message: "--region and --\(flag) do not go together: a window is recorded whole", command: method)
     }
 
     // A recording command without any of the target options records the main display
@@ -185,17 +261,20 @@ public enum AgentCommand {
       params["target"] = .object(JSONObject([("type", .string(targetType(target)))]).merging(target))
     }
 
+    // reKap checks the request again; said here, it is about the options that were typed
+    if let problem = problem(with: params, of: method, options) { throw UsageError(message: problem, command: method) }
+
     return .call(method, .object(params))
   }
 
   /// What `rekap <arguments>` asks for. Throws a `UsageError` when that cannot be told.
   public static func parse(_ arguments: [String], cwd: String) throws -> AgentInvocation {
     guard let command = arguments.first, !["help", "--help", "-h"].contains(command) else {
-      return .help(arguments.dropFirst().first.flatMap(method(ofCommand:)))
+      return arguments.dropFirst().first == "mcp" ? .mcpHelp : .help(arguments.dropFirst().first.flatMap(method(ofCommand:)))
     }
 
     if ["--version", "-v", "version"].contains(command) { return .version }
-    if command == "mcp" { return .mcp }
+    if command == "mcp" { return arguments.dropFirst().contains { ["--help", "-h"].contains($0) } ? .mcpHelp : .mcp }
 
     guard let method = method(ofCommand: command) else { throw UsageError(message: "Unknown command “\(command)”") }
     return try parseCall(method, Array(arguments.dropFirst()), cwd: cwd)
@@ -214,14 +293,45 @@ public enum AgentCommand {
 
   private static func help(for method: AgentMethod) -> String {
     let options = options(of: method)
-    let usage = ["rekap", method.command, method.positional.map { "<\($0)>" }, options.isEmpty ? nil : "[options]"].compactMap { $0 }
-    let rows = options.map { option in
-      (option.placeholder.map { "--\(option.flag) <\($0)>" } ?? "--\(option.flag)", option.description)
-    }
+    let isRequired = { (name: String) in method.params.required.contains(name) }
+    let signature = { (option: CommandOption) in option.placeholder.map { "--\(option.flag) <\($0)>" } ?? "--\(option.flag)" }
 
-    return (["Usage: \(usage.joined(separator: " "))", "", method.description] + (rows.isEmpty ? [] : ["", "Options:", columns(rows)]))
+    let usage =
+      ["rekap", method.command, method.positional.map { isRequired($0) ? "<\($0)>" : "[\($0)]" }]
+      + options.filter(\.isRequired).map(signature) + [options.contains { !$0.isRequired } ? "[options]" : nil]
+
+    let rows = options.map { option in (signature(option), (option.isRequired ? "Required. " : "") + wording(option.description)) }
+
+    // Nothing has to be said to record: that is worth saying
+    let target =
+      method.params.required.contains("target")
+      ? ["", "What is recorded: a window with --window, --title or --window-id, a rectangle with --region, and without any of these the whole display."]
+      : []
+
+    return (["Usage: \(usage.compactMap { $0 }.joined(separator: " "))", "", wording(method.description)]
+      + (rows.isEmpty ? [] : ["", "Options:", columns(rows)]) + target)
       .joined(separator: "\n")
   }
+
+  public static let mcpHelp = [
+    "Usage: rekap mcp",
+    "",
+    "Serve the commands of rekap as the tools of a Model Context Protocol server, for an",
+    "agent that speaks MCP instead of running commands. It talks on stdin and stdout (the",
+    "stdio transport): one JSON-RPC 2.0 message per line, protocol revision \(AgentMCP.protocolVersions[0])",
+    "or an earlier one the client asks for. It runs until stdin ends. A tool call is",
+    "answered when it is done, which can be after the answer to a later message.",
+    "",
+    "Tools:",
+    columns(AgentMethod.allCases.map { ($0.rawValue, "rekap \($0.command)") }),
+    "",
+    "A tool takes what `rekap help <command>` lists, as JSON: --max-width is `maxWidth`, and",
+    "what to record is one object, `target`: {\"type\": \"window\", \"app\": \"Safari\"}. The exact",
+    "schema of each tool is in the answer to `tools/list`.",
+    "",
+    "To use it, register this as the command of a server in your MCP client:",
+    "  /Applications/reKap.app/Contents/Resources/bin/rekap mcp",
+  ].joined(separator: "\n")
 
   public static func help(_ method: AgentMethod? = nil) -> String {
     if let method { return help(for: method) }
@@ -230,17 +340,19 @@ public enum AgentCommand {
       "Usage: rekap <command> [options]",
       "",
       "Record the screen with reKap. Results are printed as JSON; a failure is JSON on",
-      "stderr, {\"error\": {\"code\", \"message\", \"hint\"}}, with the exit code 1.",
+      "stderr, {\"error\": {\"code\", \"message\", \"hint\"}}, with the exit code 1. A mistake",
+      "in the arguments is said in plain text on stderr, with the exit code 2.",
       "",
       "Commands:",
       columns(
-        AgentMethod.allCases.map { ($0.command, firstSentence($0.description)) } + [("mcp", "Serve these commands as MCP tools, on stdin and stdout")]),
+        AgentMethod.allCases.map { ($0.command, firstSentence(wording($0.description))) }
+          + [("mcp", "Serve these commands as MCP tools, on stdin and stdout")]),
       "",
       "Examples:",
       "  rekap record --window Safari --duration 10",
       "  rekap start --region 0,0,1280,720 && … && rekap stop --format mp4 --output ./demo.mp4",
       "",
-      "`rekap help <command>` lists the options of a command.",
+      "`rekap help <command>` lists the options of a command, `rekap help mcp` describes the MCP server.",
     ].joined(separator: "\n")
   }
 }

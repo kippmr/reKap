@@ -226,6 +226,7 @@ final class RecordingPipeline {
         guard !finished else { return }
         finished = true
         heldFrame = nil
+        let closingFrame = lastFrame
         lastFrame = nil
         let url = configuration.url
 
@@ -239,6 +240,18 @@ final class RecordingPipeline {
         // The last frame stays on screen until the stop (or pause) instant.
         let frameDuration = CMTime(value: 1, timescale: CMTimeScale(max(1, configuration.fps)))
         let end = max(timeline.mapEnd(time), lastVideoTime.isValid ? lastVideoTime + frameDuration : .zero)
+
+        // Written twice more, in the last two frames before the end. How long the last frame lasts
+        // is otherwise only in the end of the session, which AVFoundation reads and ffmpeg does
+        // not: a recording of a screen that stood still at the end was converted without that end.
+        // Twice, because a converter gives the last frame the duration of the one before it.
+        if writer.status == .writing, let closingFrame, lastVideoTime.isValid {
+            for framesBeforeEnd in [2, 1] {
+                let closing = end - CMTimeMultiply(frameDuration, multiplier: Int32(framesBeforeEnd))
+                if closing > lastVideoTime { write(closingFrame, at: closing) }
+            }
+        }
+
         let summary = PipelineSummary(path: url.path, duration: end.seconds, frames: frames, dropped: dropped)
         let earlierFailure = failure
 
