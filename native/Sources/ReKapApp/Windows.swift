@@ -132,34 +132,11 @@ enum Windows {
 
   static func closeRecordingCroppers() { closeAllCroppers() }
 
-  static func openCropper() async {
+  static func openCropper(atLaunch: Bool = false) async {
     if isCropperRecording { return }
     closeAllCroppers()
 
-    guard !focusEditorAskingToDiscard(), await Permissions.ensureScreenCapture() else { return }
-
-    if Settings.bool("recordAudio"), !Permissions.hasMicrophoneAccess {
-      let isGranted = await Permissions.ensureMicrophone {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "reKap cannot access the microphone."
-        alert.informativeText =
-          "Audio recording is enabled but reKap does not have access to the microphone. Continue without audio or grant reKap access to the microphone in System Settings."
-        alert.addButton(withTitle: "Continue")
-        alert.addButton(withTitle: "Open System Settings")
-        NSApp.activate(ignoringOtherApps: true)
-
-        if alert.runModal() == .alertFirstButtonReturn {
-          try? Settings.set("recordAudio", false)
-          return true
-        }
-
-        Permissions.openSystemSettings("Privacy_Microphone")
-        return false
-      }
-
-      if !isGranted { return }
-    }
+    guard !focusEditorAskingToDiscard(), await RecordingSetup.canOpenCropper(atLaunch: atLaunch) else { return }
 
     // Another call got here while this one was asking
     if isCropperOpen { return }

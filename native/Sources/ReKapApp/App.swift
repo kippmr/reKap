@@ -59,10 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       } else if CommandLine.arguments.contains("--no-cropper") || CommandLine.arguments.contains("--background") {
         // For measuring reKap as it sits in the menu bar, and how the `rekap` command starts the
         // app: to record for an agent, not to show the recording overlay
-      } else if !(await Recorder.recoverInterruptedRecording()), await Permissions.ensureScreenCapture(),
-        !Settings.bool("recordAudio") || Permissions.hasMicrophoneAccess
-      {
-        await Windows.openCropper()
+      } else if !(await Recorder.recoverInterruptedRecording()) {
+        await Windows.openCropper(atLaunch: true)
       }
     }
   }

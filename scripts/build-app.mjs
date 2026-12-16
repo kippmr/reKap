@@ -20,10 +20,11 @@ const run = (command, arguments_, options = {}) => execFileSync(command, argumen
 
 const renderer = path.join(root, 'renderer');
 const work = path.join(root, 'dist', 'build');
-const app = path.join(root, 'dist', isDev ? 'reKap Dev.app' : 'reKap.app');
+const appName = isDev ? 'reKap Dev' : 'reKap';
+const app = path.join(root, 'dist', `${appName}.app`);
 const contents = path.join(app, 'Contents');
 const resources = path.join(contents, 'Resources');
-const executable = path.join(contents, 'MacOS', 'reKap');
+const executable = path.join(contents, 'MacOS', appName);
 const tools = [path.join(root, 'vendor', 'bin', 'ffmpeg'), path.join(root, 'vendor', 'bin', 'gifsicle')];
 
 for (const file of [path.join(renderer, 'out', 'history', 'index.html'), ...tools]) {
@@ -130,10 +131,10 @@ fs.writeFileSync(
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>reKap</string>
-  <key>CFBundleDisplayName</key><string>reKap</string>
+  <key>CFBundleName</key><string>${appName}</string>
+  <key>CFBundleDisplayName</key><string>${appName}</string>
   <key>CFBundleIdentifier</key><string>${bundleId}</string>
-  <key>CFBundleExecutable</key><string>reKap</string>
+  <key>CFBundleExecutable</key><string>${appName}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>
@@ -142,8 +143,8 @@ fs.writeFileSync(
   <key>LSMinimumSystemVersion</key><string>27.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>reKap needs access to the microphone to be able to record audio for screen recordings.</string>
-  <key>NSAudioCaptureUsageDescription</key><string>reKap needs access to system audio to be able to record the sound of your computer in screen recordings.</string>
+  <key>NSMicrophoneUsageDescription</key><string>${appName} needs access to the microphone to be able to record audio for screen recordings.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>${appName} needs access to system audio to be able to record the sound of your computer in screen recordings.</string>
   <key>CFBundleDocumentTypes</key>
   <array><dict>
     <key>CFBundleTypeName</key><string>Video</string>

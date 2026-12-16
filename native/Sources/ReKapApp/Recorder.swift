@@ -43,9 +43,9 @@ enum Permissions {
   static func ensureMicrophone(fallback: (@MainActor () -> Bool)? = nil) async -> Bool {
     let defaultFallback: @MainActor (Bool) -> Bool = { hasAsked in
       promptSystemSettings(
-        message: "reKap cannot access the microphone.",
+        message: "\(App.name) cannot access the microphone.",
         detail:
-          "reKap requires microphone access to be able to record audio. You can grant this in System Settings. Afterwards, launch reKap for the changes to take effect.",
+          "\(App.name) requires microphone access to be able to record audio. You can grant this in System Settings. Afterwards, launch \(App.name) for the changes to take effect.",
         pane: "Privacy_Microphone", hasAsked: hasAsked)
     }
 
@@ -66,23 +66,10 @@ enum Permissions {
 
   private static var screenCaptureRequest: Task<Bool, Never>?
 
-  /// The first time reKap cannot record the screen, the system's prompt is shown; our own dialog only on later attempts
   static func ensureScreenCapture() async -> Bool {
     if await hasScreenCaptureAccess() { return true }
-
-    let fallback: (Bool) -> Bool = { hasAsked in
-      promptSystemSettings(
-        message: "reKap cannot record the screen.",
-        detail:
-          "reKap requires screen recording access to be able to record the screen. You can grant this in System Settings. Afterwards, launch reKap for the changes to take effect.",
-        pane: "Privacy_ScreenCapture", hasAsked: hasAsked)
-    }
-
-    if let screenCaptureRequest {
-      return await screenCaptureRequest.value ? true : fallback(false)
-    }
-
-    return await requestScreenCapture() ? true : fallback(true)
+    RecordingSetup.show(screen: false)
+    return false
   }
 
   /// Whether reKap can record the screen, after the system's prompt the first time it cannot.

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum App {
-  static let name = "reKap"
+  static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "reKap"
   static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 }
 
